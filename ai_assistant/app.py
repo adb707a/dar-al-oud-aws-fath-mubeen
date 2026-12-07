@@ -349,14 +349,13 @@ def images(filename):
 # ---------------------------------------------------------------------------
 @app.route("/ai/widget.js")
 def widget_js():
-    return send_from_directory(BASE_DIR / "static", "widget.js",
+    resp = send_from_directory(BASE_DIR / "static", "widget.js",
                                mimetype="application/javascript")
-
-
-@app.route("/ai/widget.css")
-def widget_css():
-    return send_from_directory(BASE_DIR / "static", "widget.css",
-                               mimetype="text/css")
+    # Cache busting: never serve a stale widget to the browser.
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
 
 
 def _recommend():
@@ -410,7 +409,7 @@ def api_recommend():
 # Inject the widget script into every HTML response (mirrors the Nginx
 # sub_filter used in production — no store code is modified).
 # ---------------------------------------------------------------------------
-WIDGET_TAG = '<script src="/ai/widget.js"></script>'
+WIDGET_TAG = '<script src="/ai/widget.js?v=2"></script>'
 
 
 @app.after_request

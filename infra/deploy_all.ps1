@@ -62,7 +62,6 @@ Copy-Item (Join-Path $assistantDir "lambda_handler.py") $staging
 Copy-Item (Join-Path $assistantDir "catalog_30.json")  $staging
 New-Item -ItemType Directory -Path (Join-Path $staging "static") | Out-Null
 Copy-Item (Join-Path $assistantDir "static\widget.js")  (Join-Path $staging "static")
-Copy-Item (Join-Path $assistantDir "static\widget.css") (Join-Path $staging "static")
 
 Push-Location $staging
 pip install --target . --quiet Flask==3.1.3 boto3==1.36.5 2>$null
