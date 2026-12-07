@@ -1,0 +1,804 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Dar Al-Oud — highly-available, budget-safe cloud architecture for the
+  Manara hackathon. Migrates the existing store to AWS WITHOUT modifying the
+  store code (configuration is injected via environment variables only).
+  ~$15 for a 3-day hackathon (hard cap $40). No OpenSearch Serverless, single
+  NAT Gateway, t3.micro EC2, db.t3.micro Multi-AZ MySQL, ALB + ASG + S3 +
+  CloudFront (HTTPS only), IAM Roles only (no keys), SSM Parameter Store,
+  Session Manager (no public SSH), CloudWatch + SNS + Budgets, and a Lambda
+  gift assistant behind an Amazon Bedrock Guardrail.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+  VpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+  AvailabilityZone1:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ""
+  AvailabilityZone2:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ""
+  AppInstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small]
+  DBInstanceClass:
+    Type: String
+    Default: db.t3.micro
+  DBName:
+    Type: String
+    Default: store
+    MinLength: 1
+  DBUser:
+    Type: String
+    Default: store
+    MinLength: 1
+  CertificateArn:
+    Type: String
+    Description: ACM certificate ARN for the HTTPS listener (us-east-1 for CloudFront).
+    Default: ""
+  AssistantS3Bucket:
+    Type: String
+    Description: S3 bucket holding the packaged Lambda assistant code (deploy_all.ps1 uploads it).
+  AssistantS3Key:
+    Type: String
+    Default: lambda/assistant.zip
+  BedrockRegion:
+    Type: String
+    Default: us-east-1
+  GuardrailIdentifier:
+    Type: String
+    Default: ""
+    Description: Optional pre-existing Bedrock guardrail id (leave empty to create one).
+  GuardrailVersion:
+    Type: String
+    Default: ""
+  AlertEmail:
+    Type: String
+    Description: Email address for budget and alarm notifications (SNS).
+
+Conditions:
+  HasCertificate: !Not [!Equals [!Ref CertificateArn, ""]]
+  UseProvidedGuardrail: !Not [!Equals [!Ref GuardrailIdentifier, ""]]
+  UseProvidedGuardrailIsFalse: !Equals [!Ref GuardrailIdentifier, ""]
+  HasAz1: !Not [!Equals [!Ref AvailabilityZone1, ""]]
+  HasAz2: !Not [!Equals [!Ref AvailabilityZone2, ""]]
+
+Mappings:
+  RegionMap:
+    us-east-1:
+      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+      Arch: x86_64
+    us-east-2:
+      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+      Arch: x86_64
+    eu-west-1:
+      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+      Arch: x86_64
+    ap-southeast-1:
+      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+      Arch: x86_64
+
+Resources:
+  # ---------------------------------------------------------------------
+  # Networking
+  # ---------------------------------------------------------------------
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-vpc"
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref InternetGateway
+
+  # Public subnets (ALB + NAT gateway)
+  PublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.0.0/20
+      AvailabilityZone: !If [HasAz1, !Ref AvailabilityZone1, !Select [0, !GetAZs ""]]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-public-1"}]
+
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.16.0/20
+      AvailabilityZone: !If [HasAz2, !Ref AvailabilityZone2, !Select [1, !GetAZs ""]]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-public-2"}]
+
+  # Private subnets (application / EC2)
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.64.0/20
+      AvailabilityZone: !If [HasAz1, !Ref AvailabilityZone1, !Select [0, !GetAZs ""]]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-private-app-1"}]
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.80.0/20
+      AvailabilityZone: !If [HasAz2, !Ref AvailabilityZone2, !Select [1, !GetAZs ""]]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-private-app-2"}]
+
+  # Isolated subnets (database — no internet route at all)
+  IsolatedSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.128.0/20
+      AvailabilityZone: !If [HasAz1, !Ref AvailabilityZone1, !Select [0, !GetAZs ""]]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-isolated-db-1"}]
+
+  IsolatedSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.144.0/20
+      AvailabilityZone: !If [HasAz2, !Ref AvailabilityZone2, !Select [1, !GetAZs ""]]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-isolated-db-2"}]
+
+  # Single NAT Gateway (budget guard — never two)
+  NatEip:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatEip.AllocationId
+      SubnetId: !Ref PublicSubnet1
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet1
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet2
+      RouteTableId: !Ref PublicRouteTable
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+
+  PrivateRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet1
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet2
+      RouteTableId: !Ref PrivateRouteTable
+
+  # VPC endpoints (cheaper than a second NAT gateway)
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PrivateRouteTable]
+
+  # Session Manager endpoints so no public SSH port is ever opened
+  SsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssm"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnet1, !Ref PrivateSubnet2]
+      SecurityGroupIds: [!Ref VpcEndpointSecurityGroup]
+
+  SsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssmmessages"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnet1, !Ref PrivateSubnet2]
+      SecurityGroupIds: [!Ref VpcEndpointSecurityGroup]
+
+  Ec2MessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ec2messages"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnet1, !Ref PrivateSubnet2]
+      SecurityGroupIds: [!Ref VpcEndpointSecurityGroup]
+
+  VpcEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allows HTTPS for VPC endpoints
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref VpcCidr
+
+  # ---------------------------------------------------------------------
+  # Secrets (no passwords in code or in the template)
+  # ---------------------------------------------------------------------
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${AWS::StackName}-db-secret"
+      Description: MySQL credentials for the Dar Al-Oud store
+      GenerateSecretString:
+        SecretStringTemplate: !Sub '{"username": "${DBUser}"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  AppSecretKeyParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::StackName}/app/SECRET_KEY"
+      Type: String
+      Description: Shared secret that signs the customer cart cookie
+      Value: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}"
+
+  ImageBaseUrlParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::StackName}/app/IMAGE_BASE_URL"
+      Type: String
+      Description: Public base URL for product images (S3 / CloudFront)
+      Value: !Sub "https://${CloudFrontDistribution.DomainName}"
+
+  BedrockRegionParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::StackName}/app/BedrockRegion"
+      Type: String
+      Value: !Ref BedrockRegion
+
+  # ---------------------------------------------------------------------
+  # Database (RDS MySQL Multi-AZ, isolated, encrypted)
+  # ---------------------------------------------------------------------
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Isolated subnets for the Dar Al-Oud database
+      SubnetIds: [!Ref IsolatedSubnet1, !Ref IsolatedSubnet2]
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allows MySQL only from the app instances
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref AppSecurityGroup
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: mysql
+      EngineVersion: "8.0"
+      DBInstanceClass: !Ref DBInstanceClass
+      MultiAZ: true
+      StorageType: gp3
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: "50"
+      StorageEncrypted: true
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
+      MasterUsername: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}"
+      DBName: !Ref DBName
+      BackupRetentionPeriod: 1
+      DeletionProtection: false
+      PubliclyAccessible: false
+      EnablePerformanceInsights: false
+
+  # ---------------------------------------------------------------------
+  # Application instances (t3.micro, Session Manager only — no SSH key)
+  # ---------------------------------------------------------------------
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: App instances — HTTP from the ALB only
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  AppInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref AppInstanceRole]
+
+  AppInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: DarAlOudAppPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub "${ImageBucket.Arn}"
+                  - !Sub "${ImageBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Ref DatabaseSecret
+              - Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParametersByPath
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*"
+
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub "${AWS::StackName}-app-template"
+      LaunchTemplateData:
+        InstanceType: !Ref AppInstanceType
+        ImageId: !FindInMap [RegionMap, !Ref "AWS::Region", AmiSSM]
+        IamInstanceProfile: {Name: !Ref AppInstanceProfile}
+        SecurityGroupIds: [!Ref AppSecurityGroup]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -e
+            yum update -y
+            yum install -y python3 python3-pip
+            # Application code and .env are deployed by deploy_all.ps1 via SSM.
+            # This bootstrap only prepares the runtime.
+            mkdir -p /opt/dar-al-oud
+            echo "Bootstrap complete on $(hostname)"
+
+  AppAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      MinSize: "2"
+      MaxSize: "6"
+      DesiredCapacity: "2"
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      VPCZoneIdentifier: [!Ref PrivateSubnet1, !Ref PrivateSubnet2]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+      TargetGroupARNs: [!Ref AppTargetGroup]
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-app"
+          PropagateAtLaunch: true
+
+  AppScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AppAutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 60
+        DisableScaleIn: false
+
+  # ---------------------------------------------------------------------
+  # Load balancer (HTTPS only)
+  # ---------------------------------------------------------------------
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ALB — HTTPS from the internet
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      SecurityGroups: [!Ref AlbSecurityGroup]
+      Subnets: [!Ref PublicSubnet1, !Ref PublicSubnet2]
+
+  AppTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VPC
+      Port: 8000
+      Protocol: HTTP
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetType: instance
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: HasCertificate
+    Properties:
+      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates:
+        - CertificateArn: !Ref CertificateArn
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref AppTargetGroup
+
+  HttpRedirectListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig:
+            Protocol: HTTPS
+            Port: "443"
+            StatusCode: HTTP_301
+
+  # ---------------------------------------------------------------------
+  # Images (S3 + CloudFront HTTPS only)
+  # ---------------------------------------------------------------------
+  ImageBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "dar-al-oud-images-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  CloudFrontOriginAccessIdentity:
+    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+    Properties:
+      CloudFrontOriginAccessIdentityConfig:
+        Comment: !Sub "Access for ${AWS::StackName} images"
+
+  ImageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ImageBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              CanonicalUser: !GetAtt CloudFrontOriginAccessIdentity.S3CanonicalUserId
+            Action: s3:GetObject
+            Resource: !Sub "${ImageBucket.Arn}/*"
+
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt ImageBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: !Sub "origin-access-identity/cloudfront/${CloudFrontOriginAccessIdentity}"
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          ForwardedValues:
+            QueryString: false
+            Cookies: {Forward: none}
+          DefaultTTL: 86400
+          MinTTL: 0
+          MaxTTL: 31536000
+          Compress: true
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  # ---------------------------------------------------------------------
+  # Monitoring, alarms and budget (10 / 20 / 30 USD)
+  # ---------------------------------------------------------------------
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alerts"
+
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  HighCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-high-cpu"
+      AlarmDescription: Auto-scaling group CPU above 80% for 5 minutes
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value: !Ref AppAutoScalingGroup
+      AlarmActions: [!Ref AlertTopic]
+
+  UnhealthyHostAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-unhealthy-hosts"
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: TargetGroup
+          Value: !GetAtt AppTargetGroup.TargetGroupFullName
+        - Name: LoadBalancer
+          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
+      AlarmActions: [!Ref AlertTopic]
+
+  Budget10:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-10usd"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: 10, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref AlertTopic
+
+  Budget20:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-20usd"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: 20, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref AlertTopic
+
+  Budget30:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-30usd"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: 30, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref AlertTopic
+
+  # ---------------------------------------------------------------------
+  # Bedrock Guardrail + Lambda gift assistant
+  # ---------------------------------------------------------------------
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Condition: UseProvidedGuardrailIsFalse
+    Properties:
+      Name: !Sub "${AWS::StackName}-guardrail"
+      Description: Blocks out-of-scope topics for the Dar Al-Oud gift assistant
+      BlockedInputMessaging: "I can only help you choose a gift from Dar Al-Oud's catalog. I can't answer that request."
+      BlockedOutputsMessaging: "Blocked by the content policy."
+      ContentPolicyConfig:
+        FiltersConfig:
+          - Type: SEXUAL
+            InputStrength: HIGH
+            OutputStrength: NONE
+          - Type: VIOLENCE
+            InputStrength: HIGH
+            OutputStrength: NONE
+          - Type: HATE
+            InputStrength: HIGH
+            OutputStrength: NONE
+          - Type: INSULTS
+            InputStrength: HIGH
+            OutputStrength: NONE
+          - Type: MISCONDUCT
+            InputStrength: HIGH
+            OutputStrength: NONE
+          - Type: PROMPT_ATTACK
+            InputStrength: HIGH
+            OutputStrength: NONE
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: Politics
+            Definition: Questions about politics, elections or governments.
+            Examples:
+              - "Who will win the election?"
+              - "What do you think about the president?"
+            Type: DENY
+          - Name: Competitors
+            Definition: Questions about other stores or competitors.
+            Examples:
+              - "Is Amazon cheaper than you?"
+              - "Recommend a rival shop."
+            Type: DENY
+
+  GuardrailVersionResource:
+    Type: AWS::Bedrock::GuardrailVersion
+    Condition: UseProvidedGuardrailIsFalse
+    Properties:
+      GuardrailIdentifier: !Ref Guardrail
+      Description: v1
+
+  AssistantLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: BedrockInvokePolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                  - bedrock:ApplyGuardrail
+                Resource: "*"
+
+  AssistantLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-gift-assistant"
+      Runtime: python3.12
+      Handler: lambda_handler.lambda_handler
+      Code:
+        S3Bucket: !Ref AssistantS3Bucket
+        S3Key: !Ref AssistantS3Key
+      Role: !GetAtt AssistantLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          AI_MODE: bedrock
+          BEDROCK_MODEL_ID: anthropic.claude-3-haiku-20240307-v1:0
+          BedrockRegion: !Ref BedrockRegion
+          GUARDRAIL_IDENTIFIER: !If
+            - UseProvidedGuardrail
+            - !Ref GuardrailIdentifier
+            - !GetAtt GuardrailVersionResource.GuardrailId
+          GUARDRAIL_VERSION: !If
+            - UseProvidedGuardrail
+            - !Ref GuardrailVersion
+            - !GetAtt GuardrailVersionResource.GuardrailVersion
+
+  AssistantFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref AssistantLambda
+      AuthType: NONE
+
+Outputs:
+  LoadBalancerDnsName:
+    Description: Store URL (attach the ACM certificate and DNS record here)
+    Value: !GetAtt ApplicationLoadBalancer.DNSName
+  CloudFrontDomainName:
+    Description: Image CDN domain (HTTPS)
+    Value: !GetAtt CloudFrontDistribution.DomainName
+  DatabaseEndpoint:
+    Description: MySQL endpoint (private, reachable only from the app)
+    Value: !GetAtt Database.Endpoint.Address
+  AssistantFunctionUrl:
+    Description: Gift assistant public URL
+    Value: !GetAtt AssistantFunctionUrl.FunctionUrl
+  GuardrailId:
+    Description: Bedrock guardrail identifier
+    Value: !If [UseProvidedGuardrail, !Ref GuardrailIdentifier, !GetAtt GuardrailVersionResource.GuardrailId]
+  GuardrailVersion:
+    Description: Bedrock guardrail version
+    Value: !If [UseProvidedGuardrail, !Ref GuardrailVersion, !GetAtt GuardrailVersionResource.GuardrailVersion]

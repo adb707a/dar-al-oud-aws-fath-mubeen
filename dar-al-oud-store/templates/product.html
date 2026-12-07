@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<div class="product">
+  <img src="{{ image_url(p.image) }}" alt="{{ p.name }}">
+  <div>
+    <h1>{{ p.name }}</h1>
+    <p class="ar" lang="ar">{{ p.name_ar }}</p>
+    <p class="price">SAR {{ '%.2f' % p.price_sar }}</p>
+    <p dir="auto">{{ description }}</p>
+    {% if languages %}
+      <p class="langs">Description language:
+        {% for code in languages %}
+          {% if code == lang %}<strong>{{ lang_names.get(code, code) }}</strong>{% else %}<a href="{{ url_for('set_language', code=code) }}">{{ lang_names.get(code, code) }}</a>{% endif %}{% if not loop.last %} · {% endif %}
+        {% endfor %}
+      </p>
+      {% if lang != 'en' and not translated %}<p class="muted">Not yet available in {{ lang_names.get(lang, lang) }}; showing English.</p>{% endif %}
+    {% endif %}
+    {% if p.stock > 0 %}
+      <p class="muted">{{ p.stock }} in stock</p>
+      <form method="post" action="{{ url_for('cart_add', product_id=p.id) }}">
+        <input type="number" name="qty" value="1" min="1" max="10">
+        <button type="submit">Add to cart</button>
+      </form>
+    {% else %}
+      <p class="muted">Out of stock</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

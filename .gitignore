@@ -1,0 +1,53 @@
+# ============================================================================
+#  Dar Al-Oud — strict .gitignore
+#  Never commit secrets, credentials, local state or build artifacts.
+# ============================================================================
+
+# ---- Environment / secrets (NEVER commit) ---------------------------------
+.env
+config.env
+*.env
+!*.env.example
+
+# ---- Keys & credentials ---------------------------------------------------
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+credentials
+*.aws-credentials
+
+# ---- AWS local state (credentials & config) -------------------------------
+.aws/
+.aws-*
+
+# ---- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+pip-wheel-metadata/
+*.egg-info/
+.pytest_cache/
+
+# ---- Runtime state (local assistant drafts) --------------------------------
+ai_assistant/drafts_state.json
+
+# ---- Build / packaging ------------------------------------------------------
+*.zip
+build/
+dist/
+*.egg
+
+# ---- OS & editor junk -------------------------------------------------------
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
+*.log

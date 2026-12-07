@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Checkout{% endblock %}
+{% block content %}
+<h1>Checkout</h1>
+<p class="muted">{{ lines|length }} item(s), total SAR {{ '%.2f' % total }}. Payment is collected on delivery.</p>
+<form method="post" class="form">
+  <label>Full name <input name="name" required maxlength="120"></label>
+  <label>Email <input name="email" type="email" required maxlength="160"></label>
+  <label>Country <input name="country" required maxlength="60"></label>
+  <button type="submit">Place order</button>
+</form>
+{% endblock %}

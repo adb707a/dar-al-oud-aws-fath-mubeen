@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Orders{% endblock %}
+{% block content %}
+<h1>Recent orders</h1>
+<p class="muted">{{ stats.n }} orders in total, SAR {{ '%.2f' % stats.revenue }} revenue.</p>
+<table class="table">
+  <tr><th>#</th><th>Date</th><th>Customer</th><th>Country</th><th>Total</th><th>Status</th></tr>
+  {% for o in orders %}
+  <tr><td>{{ o.id }}</td><td>{{ o.created_at }}</td><td>{{ o.customer_name }}</td><td>{{ o.country }}</td><td>SAR {{ '%.2f' % o.total_sar }}</td><td>{{ o.status }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

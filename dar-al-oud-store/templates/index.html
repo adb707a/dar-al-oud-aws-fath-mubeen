@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Shop{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Gifts from Madinah</h1>
+  <p>Oud oils, bakhoor, perfumes and fresh dates, packed with care near the Prophet's Mosque.</p>
+</section>
+<div class="filters">
+  <a href="{{ url_for('index') }}" class="{{ 'active' if not current }}">All</a>
+  {% for c in categories %}
+    <a href="{{ url_for('index', category=c) }}" class="{{ 'active' if current == c }}">{{ c }}</a>
+  {% endfor %}
+</div>
+<div class="grid">
+  {% for p in products %}
+  <a class="card" href="{{ url_for('product', product_id=p.id) }}">
+    <img src="{{ image_url(p.image) }}" alt="{{ p.name }}" loading="lazy">
+    <h3>{{ p.name }}</h3>
+    <p class="ar" lang="ar">{{ p.name_ar }}</p>
+    <p class="price">SAR {{ '%.2f' % p.price_sar }}</p>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

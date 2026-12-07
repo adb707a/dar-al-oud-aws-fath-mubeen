@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order.id }}{% endblock %}
+{% block content %}
+<h1>Thank you, {{ order.customer_name }}!</h1>
+<p>Your order <strong>#{{ order.id }}</strong> has been received. We will email {{ order.email }} when it ships to {{ order.country }}.</p>
+<table class="table">
+  <tr><th>Product</th><th>Qty</th><th>Price</th></tr>
+  {% for i in items %}<tr><td>{{ i.name }}</td><td>{{ i.quantity }}</td><td>SAR {{ '%.2f' % i.unit_price_sar }}</td></tr>{% endfor %}
+  <tr class="total"><td colspan="2">Total</td><td>SAR {{ '%.2f' % order.total_sar }}</td></tr>
+</table>
+<a href="{{ url_for('index') }}">Continue shopping</a>
+{% endblock %}

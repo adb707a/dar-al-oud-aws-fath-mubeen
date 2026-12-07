@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Cart{% endblock %}
+{% block content %}
+<h1>Your cart</h1>
+{% if lines %}
+<table class="table">
+  <tr><th>Product</th><th>Qty</th><th>Subtotal</th><th></th></tr>
+  {% for l in lines %}
+  <tr>
+    <td>{{ l.product.name }}</td><td>{{ l.qty }}</td><td>SAR {{ '%.2f' % l.subtotal }}</td>
+    <td><form method="post" action="{{ url_for('cart_remove', product_id=l.product.id) }}"><button class="link">Remove</button></form></td>
+  </tr>
+  {% endfor %}
+  <tr class="total"><td colspan="2">Total</td><td colspan="2">SAR {{ '%.2f' % total }}</td></tr>
+</table>
+<a class="button" href="{{ url_for('checkout') }}">Checkout</a>
+{% else %}
+<p>Your cart is empty. <a href="{{ url_for('index') }}">Continue shopping</a></p>
+{% endif %}
+{% endblock %}
