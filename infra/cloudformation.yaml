@@ -1,13 +1,17 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Dar Al-Oud — highly-available, budget-safe cloud architecture for the
-  Manara hackathon. Migrates the existing store to AWS WITHOUT modifying the
-  store code (configuration is injected via environment variables only).
-  ~$15 for a 3-day hackathon (hard cap $40). No OpenSearch Serverless, single
-  NAT Gateway, t3.micro EC2, db.t3.micro Multi-AZ MySQL, ALB + ASG + S3 +
-  CloudFront (HTTPS only), IAM Roles only (no keys), SSM Parameter Store,
-  Session Manager (no public SSH), CloudWatch + SNS + Budgets, and a Lambda
-  gift assistant behind an Amazon Bedrock Guardrail.
+  Manara hackathon (sandbox6 account). Migrates the existing store to AWS
+  WITHOUT modifying the store code (configuration is injected via environment
+  variables only). ~$15 for a 4-day hackathon (hard cap $40).
+  REGION IS FORCED TO us-east-1 for every resource (store, RDS, Lambda, Bedrock).
+  No OpenSearch Serverless, no Aurora, no SageMaker, no IAM::User. Single NAT
+  Gateway, t3.micro EC2 only (Min=2, Desired=2, Max=6), db.t3.micro MySQL with
+  MultiAZ=false, ALB + ASG + S3 + CloudFront (HTTPS only), IAM Roles only (no
+  keys), SSM Parameter Store, Session Manager (no public SSH), CloudWatch + SNS
+  + Budgets, a Lambda gift assistant behind an Amazon Bedrock Guardrail, and an
+  Nginx layer that injects the floating gift widget via sub_filter without
+  touching the store code.
 
 Parameters:
   Environment:
@@ -23,13 +27,6 @@ Parameters:
   AvailabilityZone2:
     Type: AWS::EC2::AvailabilityZone::Name
     Default: ""
-  AppInstanceType:
-    Type: String
-    Default: t3.micro
-    AllowedValues: [t3.micro, t3.small]
-  DBInstanceClass:
-    Type: String
-    Default: db.t3.micro
   DBName:
     Type: String
     Default: store
@@ -68,21 +65,6 @@ Conditions:
   UseProvidedGuardrailIsFalse: !Equals [!Ref GuardrailIdentifier, ""]
   HasAz1: !Not [!Equals [!Ref AvailabilityZone1, ""]]
   HasAz2: !Not [!Equals [!Ref AvailabilityZone2, ""]]
-
-Mappings:
-  RegionMap:
-    us-east-1:
-      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-      Arch: x86_64
-    us-east-2:
-      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-      Arch: x86_64
-    eu-west-1:
-      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-      Arch: x86_64
-    ap-southeast-1:
-      AmiSSM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-      Arch: x86_64
 
 Resources:
   # ---------------------------------------------------------------------
@@ -334,8 +316,9 @@ Resources:
     Properties:
       Engine: mysql
       EngineVersion: "8.0"
-      DBInstanceClass: !Ref DBInstanceClass
-      MultiAZ: true
+      # sandbox6: db.t3.micro ONLY, and Multi-AZ is NOT allowed.
+      DBInstanceClass: db.t3.micro
+      MultiAZ: false
       StorageType: gp3
       AllocatedStorage: "20"
       MaxAllocatedStorage: "50"
@@ -356,12 +339,12 @@ Resources:
   AppSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: App instances — HTTP from the ALB only
+      GroupDescription: App instances — HTTP (Nginx) from the ALB only
       VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
-          FromPort: 8000
-          ToPort: 8000
+          FromPort: 80
+          ToPort: 80
           SourceSecurityGroupId: !Ref AlbSecurityGroup
 
   AppInstanceProfile:
@@ -407,8 +390,10 @@ Resources:
     Properties:
       LaunchTemplateName: !Sub "${AWS::StackName}-app-template"
       LaunchTemplateData:
-        InstanceType: !Ref AppInstanceType
-        ImageId: !FindInMap [RegionMap, !Ref "AWS::Region", AmiSSM]
+        # sandbox6: t3.micro ONLY.
+        InstanceType: t3.micro
+        # Region is forced to us-east-1 — use its Amazon Linux 2023 AMI directly.
+        ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
         IamInstanceProfile: {Name: !Ref AppInstanceProfile}
         SecurityGroupIds: [!Ref AppSecurityGroup]
         UserData:
@@ -416,9 +401,44 @@ Resources:
             #!/bin/bash
             set -e
             yum update -y
-            yum install -y python3 python3-pip
-            # Application code and .env are deployed by deploy_all.ps1 via SSM.
-            # This bootstrap only prepares the runtime.
+            yum install -y python3 python3-pip git nginx -y
+
+            # ------------------------------------------------------------------
+            # Nginx: serve the store AND inject the floating gift widget without
+            # modifying the store code. sub_filter adds the widget script before
+            # </body>; /ai/ is proxied to the assistant (Flask on port 8001).
+            # ------------------------------------------------------------------
+            mkdir -p /etc/nginx/conf.d
+            cat > /etc/nginx/conf.d/store.conf <<'NGINX'
+            server {
+                listen 80 default_server;
+                server_name _;
+
+                # Assistant: widget.js, widget.css, /ai/api/recommend
+                location /ai/ {
+                    proxy_pass http://127.0.0.1:8001;
+                    proxy_set_header Host $host;
+                    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto $scheme;
+                }
+
+                # Store (Flask app on port 8000) + widget injection
+                location / {
+                    proxy_pass http://127.0.0.1:8000;
+                    proxy_set_header Host $host;
+                    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto $scheme;
+                    sub_filter '</body>' '<script src="/ai/widget.js"></script></body>';
+                    sub_filter_once on;
+                    sub_filter_types text/html;
+                }
+            }
+            NGINX
+            systemctl enable nginx
+            systemctl restart nginx
+
+            # The store + assistant code and .env are deployed by deploy_all.ps1
+            # via SSM; this bootstrap only installs the runtime + Nginx.
             mkdir -p /opt/dar-al-oud
             echo "Bootstrap complete on $(hostname)"
 
@@ -480,7 +500,7 @@ Resources:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
       VpcId: !Ref VPC
-      Port: 8000
+      Port: 80
       Protocol: HTTP
       HealthCheckPath: /health
       HealthCheckIntervalSeconds: 10
