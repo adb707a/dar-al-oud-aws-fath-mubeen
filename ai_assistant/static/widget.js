@@ -1,13 +1,12 @@
 /* ==========================================================================
- * Dar Al-Oud — floating gift assistant widget (v2)
- * Fully isolated inside a Shadow DOM so the store's style.css can never
- * affect it. All colors are hardcoded SOLID hex values (no CSS variables, no
- * transparency). Injected via Nginx sub_filter or served locally.
+ * Dar Al-Oud — floating gift advisor widget (v3)
+ * Fully isolated inside a Shadow DOM; hardcoded solid colors; Arabic (RTL) is
+ * the default language. Injected via Nginx sub_filter or served locally.
  *
- *  - z-index: 2147483647  (always on top)
- *  - Default language: Arabic (RTL) from the first moment
- *  - Floating button: solid #2b1d14 + gold #b8892a border, always opaque
- *  - Popup: solid #fbf8f3 card, 370px, max-height 80vh with smooth scroll
+ *  - Floating button: "اختر هديتك" with an elegant gift icon
+ *  - Popup: "مستشار الهدايا", people-only "لمن الهدية؟", budget, country,
+ *    optional preferences, and a reason line in elegant Modern Standard Arabic
+ *  - Guardrails stay active in the background (badge only when triggered)
  * ========================================================================== */
 (function () {
   "use strict";
@@ -15,7 +14,6 @@
   if (window.__daiWidgetLoaded) return;
   window.__daiWidgetLoaded = true;
 
-  /* --- resolve the assistant base path from this script's src ------------- */
   var BASE = "/ai/";
   var scripts = document.getElementsByTagName("script");
   for (var i = 0; i < scripts.length; i++) {
@@ -25,58 +23,58 @@
   var RECOMMEND_URL = BASE + "api/recommend";
   var CART_ADD_URL = "/cart/add/";   // the ORIGINAL store route (same origin)
 
-  /* --- translations (Arabic is the default) -------------------------------- */
+  /* --- translations (Arabic is the default, elegant MSA) ------------------- */
   var I18N = {
     ar: {
-      dir: "rtl", fab: "هدية لأحبابك؟", title: "مساعد الهدايا الذكي",
-      budget: "الميزانية (ريال)", occasion: "لمن الهدية؟", country: "البلد",
-      special: "طلب خاص أو جرّب الحماية (اختياري)", submit: "اقترح هدية",
-      resultTitle: "توصيتنا لك", add: "أضف للسلة", added: "تمت الإضافة إلى السلة ✓",
-      blocked: "أنا هنا لمساعدتك في اختيار هدية من متجر دار العود فقط. لا أستطيع تلبية هذا الطلب.",
-      guardrail: "الحماية مفعّلة", pdpl: "الميزانية والبلد تُعالج لحظياً في الجلسة فقط، ولا تُخزّن ولا تُستخدم لتدريب النماذج.",
-      budgetPh: "مثال: 300", countryPh: "مثال: إندونيسيا", specialPh: "مثال: اسألني عن السياسة لتجربة الحماية",
-      sar: "ر.س",
-      occasions: { parents: "الوالدين", friends: "الأصدقاء", relatives: "الأقارب", ramadan: "رمضان", eid: "العيد" }
+      dir: "rtl", fab: "اختر هديتك", title: "مستشار الهدايا",
+      budget: "الميزانية (ريال سعودي)", occasion: "لمن الهدية؟", country: "بلد الإهداء",
+      special: "تفضيلات إضافية (اختياري)", submit: "اقترح هدية",
+      specialPh: "مثال: عود هادئ، أو هدية مناسبة للسفر...",
+      resultTitle: "ترشيحنا لك", add: "أضف إلى السلة", added: "أُضيف إلى السلة بنجاح ✓",
+      blocked: "أعتذر، لا أستطيع الإجابة عن هذا الطلب؛ فأنا هنا لمساعدتك في اختيار هدية من متجر دار العود فقط.",
+      guardrail: "تم تفعيل الحماية",
+      budgetPh: "مثال: 300", countryPh: "مثال: إندونيسيا", sar: "ر.س",
+      occasions: { parents: "الوالدان", family: "العائلة والأقارب", friends: "الأصدقاء", formal: "إهداء رسمي", self: "لنفسي" }
     },
     en: {
-      dir: "ltr", fab: "A gift for your loved ones?", title: "Smart Gift Assistant",
-      budget: "Budget (SAR)", occasion: "Who is it for?", country: "Country",
-      special: "Special request or try the Guardrail (optional)", submit: "Suggest a gift",
-      resultTitle: "Our recommendation", add: "Add to cart", added: "Added to cart ✓",
-      blocked: "I'm here to help you choose a gift from Dar Al-Oud's catalog only. I can't answer that request.",
-      guardrail: "Guardrail Active", pdpl: "Budget and country are processed in-session only, in real time. They are never stored, and never used to train models.",
-      budgetPh: "e.g. 300", countryPh: "e.g. Indonesia", specialPh: "e.g. ask me about politics to test the guardrail",
-      sar: "SAR",
-      occasions: { parents: "Parents", friends: "Friends", relatives: "Relatives", ramadan: "Ramadan", eid: "Eid" }
+      dir: "ltr", fab: "Choose your gift", title: "Gift Advisor",
+      budget: "Budget (SAR)", occasion: "Who is it for?", country: "Recipient's country",
+      special: "Additional preferences (optional)", submit: "Suggest a gift",
+      specialPh: "e.g. a soft oud, or a travel-friendly gift...",
+      resultTitle: "Our pick for you", add: "Add to cart", added: "Added to cart ✓",
+      blocked: "I'm sorry, I can only help you choose a gift from Dar Al-Oud's catalog.",
+      guardrail: "Guardrail Active",
+      budgetPh: "e.g. 300", countryPh: "e.g. Indonesia", sar: "SAR",
+      occasions: { parents: "Parents", family: "Family & relatives", friends: "Friends", formal: "Formal gift", self: "For myself" }
     },
     id: {
-      dir: "ltr", fab: "Hadiah untuk tersayang?", title: "Asisten Hadiah Cerdas",
-      budget: "Anggaran (SAR)", occasion: "Untuk siapa?", country: "Negara",
-      special: "Permintaan khusus / coba Guardrail (opsional)", submit: "Sarankan hadiah",
-      resultTitle: "Rekomendasi kami", add: "Tambah ke keranjang", added: "Ditambahkan ke keranjang ✓",
-      blocked: "Saya di sini untuk membantu memilih hadiah dari katalog Dar Al-Oud saja. Saya tidak bisa memenuhi permintaan itu.",
-      guardrail: "Guardrail Aktif", pdpl: "Data anggaran dan negara diproses hanya dalam sesi, secara real-time. Tidak pernah disimpan, dan tidak pernah dipakai melatih model.",
-      budgetPh: "mis. 300", countryPh: "mis. Indonesia", specialPh: "mis. tanya tentang politik untuk menguji guardrail",
-      sar: "SAR",
-      occasions: { parents: "Orang tua", friends: "Teman", relatives: "Kerabat", ramadan: "Ramadan", eid: "Idul Fitri" }
+      dir: "ltr", fab: "Pilih hadiah Anda", title: "Penasihat Hadiah",
+      budget: "Anggaran (SAR)", occasion: "Untuk siapa?", country: "Negara penerima",
+      special: "Preferensi tambahan (opsional)", submit: "Sarankan hadiah",
+      specialPh: "mis. oud yang lembut, atau hadiah yang mudah dibawa...",
+      resultTitle: "Pilihan kami untuk Anda", add: "Tambah ke keranjang", added: "Ditambahkan ke keranjang ✓",
+      blocked: "Maaf, saya hanya dapat membantu memilih hadiah dari katalog Dar Al-Oud.",
+      guardrail: "Guardrail Aktif",
+      budgetPh: "mis. 300", countryPh: "mis. Indonesia", sar: "SAR",
+      occasions: { parents: "Orang tua", family: "Keluarga & kerabat", friends: "Teman", formal: "Hadiah resmi", self: "Untuk diri sendiri" }
     },
     tr: {
-      dir: "ltr", fab: "Sevdiklerinize bir hediye?", title: "Akıllı Hediye Asistanı",
-      budget: "Bütçe (SAR)", occasion: "Kimin için?", country: "Ülke",
-      special: "Özel istek / Guardrail'i dene (opsiyonel)", submit: "Hediye öner",
-      resultTitle: "Önerimiz", add: "Sepete ekle", added: "Sepete eklendi ✓",
-      blocked: "Ben yalnızca Dar Al-Oud kataloğundan hediye seçmenize yardımcı olurum. Bu isteği karşılayamam.",
-      guardrail: "Guardrail Aktif", pdpl: "Bütçe ve ülke verileri yalnızca oturum içinde, anlık olarak işlenir. Asla saklanmaz ve model eğitiminde kullanılmaz.",
-      budgetPh: "örn. 300", countryPh: "örn. Endonezya", specialPh: "örn. guardrail'i test etmek için siyaset sor",
-      sar: "SAR",
-      occasions: { parents: "Anne baba", friends: "Arkadaşlar", relatives: "Akrabalar", ramadan: "Ramazan", eid: "Bayram" }
+      dir: "ltr", fab: "Hediyenizi seçin", title: "Hediye Danışmanı",
+      budget: "Bütçe (SAR)", occasion: "Kimin için?", country: "Alıcının ülkesi",
+      special: "Ek tercihler (opsiyonel)", submit: "Hediye öner",
+      specialPh: "örn. yumuşak bir öd veya seyahate uygun bir hediye...",
+      resultTitle: "Sizin için seçimimiz", add: "Sepete ekle", added: "Sepete eklendi ✓",
+      blocked: "Üzgünüm, yalnızca Dar Al-Oud kataloğundan hediye seçmenize yardımcı olabilirim.",
+      guardrail: "Guardrail Aktif",
+      budgetPh: "örn. 300", countryPh: "örn. Endonezya", sar: "SAR",
+      occasions: { parents: "Anne baba", family: "Aile ve akrabalar", friends: "Arkadaşlar", formal: "Resmi hediye", self: "Kendim için" }
     }
   };
 
   var LANG = "ar";
   var t = function () { return I18N[LANG] || I18N.ar; };
 
-  /* --- isolated, hardcoded-solid stylesheet (Shadow DOM scope) ------------- */
+  /* --- isolated stylesheet (Shadow DOM scope, hardcoded solid colors) ------- */
   var CSS = [
     ":host { all: initial; }",
     "* { box-sizing: border-box; }",
@@ -125,12 +123,15 @@
     ".submit:hover { background: #3a2a1c; }",
     ".results { margin-top: 14px; display: grid; gap: 12px; }",
     ".result-title { font-size: 14px; font-weight: 700; margin: 0; color: #2b1d14; }",
+    ".reason { font-size: 13px; color: #2b1d14; background: #ffffff; border: 1px solid #d8cbb8;",
+    "  border-radius: 8px; padding: 9px 11px; margin: 0; line-height: 1.6; }",
+    ".note { font-size: 13px; color: #7a6a5d; margin: 0; line-height: 1.5; }",
     ".card { display: flex; gap: 10px; align-items: center; background: #ffffff;",
     "  border: 1px solid #d8cbb8; border-radius: 12px; padding: 10px; }",
     ".card img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; background: #ffffff; }",
     ".card-info { min-width: 0; flex: 1 1 auto; }",
     ".card-name { font-size: 13.5px; font-weight: 700; margin: 0 0 1px; color: #2b1d14; }",
-    ".card-ar { color: #7a6a5d; font-size: 12px; margin: 0; direction: rtl; }",
+    ".card-sub { color: #7a6a5d; font-size: 12px; margin: 0; }",
     ".card-price { color: #b8892a; font-weight: 700; font-size: 14px; margin: 2px 0 6px; }",
     ".add { background: #2b1d14; color: #ffffff; border: 0; border-radius: 8px;",
     "  padding: 7px 12px; font-size: 13px; font-family: inherit; cursor: pointer; font-weight: 700; }",
@@ -142,8 +143,6 @@
     "  background: #2b1d14; color: #ffffff; padding: 10px 18px; border-radius: 999px; font-size: 14px;",
     "  font-family: inherit; box-shadow: 0 8px 24px rgba(0,0,0,0.3); opacity: 0; transition: opacity .2s ease; }",
     ".toast.show { opacity: 1; }",
-    ".pdpl { padding: 9px 14px; font-size: 12px; font-weight: 600; color: #2b1d14;",
-    "  border-top: 1px solid #d8cbb8; background: #efe6d8; line-height: 1.5; flex: 0 0 auto; }",
     ".popup[dir='rtl'] { text-align: right; }",
     ".popup[dir='rtl'] .card { text-align: right; }",
     "@media (max-width: 420px) { .popup { left: 12px; width: calc(100vw - 24px); } .fab { left: 12px; } }"
@@ -158,7 +157,7 @@
     '<path d="M12 7c4 0 5.5-3.2 3.4-3.2C13.2 3.8 12 7 12 7z"/>' +
     '</svg>';
 
-  /* --- build the Shadow DOM host ------------------------------------------ */
+  /* --- Shadow DOM host ----------------------------------------------------- */
   var host = document.createElement("div");
   host.setAttribute("id", "dai-widget-host");
   host.style.cssText = "all:initial; position:fixed; z-index:2147483647; pointer-events:none;";
@@ -229,8 +228,7 @@
       '    <button type="submit" class="submit">' + tt.submit + "</button>" +
       "  </form>" +
       '  <div class="results" id="dai-results"></div>' +
-      "</div>" +
-      '<div class="pdpl">🛡️ ' + tt.pdpl + "</div>";
+      "</div>";
 
     popup.querySelector(".close").addEventListener("click", closePopup);
     popup.querySelectorAll(".langs button").forEach(function (b) {
@@ -278,12 +276,15 @@
   }
 
   function productCard(p, tt) {
+    var primary = (LANG === "ar") ? p.name_ar : p.name;
+    var secondary = (LANG === "ar") ? p.name : p.name_ar;
+    var secondaryDir = (LANG === "ar") ? "" : ' dir="rtl"';
     var card = el("div", "card");
     card.innerHTML =
-      '<img src="/images/' + p.image + '" alt="' + p.name + '" loading="lazy">' +
+      '<img src="/images/' + p.image + '" alt="' + primary + '" loading="lazy">' +
       '<div class="card-info">' +
-      '  <p class="card-name">' + p.name + "</p>" +
-      '  <p class="card-ar">' + p.name_ar + "</p>" +
+      '  <p class="card-name">' + primary + "</p>" +
+      '  <p class="card-sub"' + secondaryDir + ">" + secondary + "</p>" +
       '  <p class="card-price">' + tt.sar + " " + p.price_sar.toFixed(2) + "</p>" +
       '  <button type="button" class="add" data-id="' + p.id + '">' + tt.add + "</button>" +
       "</div>";
@@ -308,7 +309,12 @@
       return;
     }
     var html = '<p class="result-title">' + tt.resultTitle + "</p>";
-    if (data.guardrail) html += '<p><span class="badge">🛡️ ' + tt.guardrail + "</span></p>";
+    if (data.over_budget) {
+      html += '<p class="note">' + data.message + "</p>";
+    }
+    if (data.reason) {
+      html += '<p class="reason">' + data.reason + "</p>";
+    }
     results.innerHTML = html;
     var list = [data.top].concat(data.alternatives || []);
     list.forEach(function (p) { if (p) results.appendChild(productCard(p, tt)); });
@@ -325,7 +331,6 @@
       .catch(function () { cb(false); });
   }
 
-  /* --- expose a tiny hook for the Playwright / computed-style check --------- */
   window.__daiWidget = {
     getFab: function () { return fab; },
     getPopup: function () { return popup; },

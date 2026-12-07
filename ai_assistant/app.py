@@ -58,34 +58,98 @@ assert len(CATALOG) == 30, "catalog must contain exactly the 30 real products"
 CATALOG_BY_ID = {p["id"]: p for p in CATALOG}
 
 # ---------------------------------------------------------------------------
-# Occasions (the five the widget offers, plus a fallback)
+# "Who is it for?" — people only (no occasions). Each person maps to the
+# product categories the assistant should prefer for them.
 # ---------------------------------------------------------------------------
 OCCASIONS = {
     "parents": {
-        "ar": "الوالدين", "id": "Orang tua", "tr": "Anne baba", "en": "Parents",
-        "categories": ["Gift sets", "Perfumes", "Dates"],
+        "ar": "الوالدان", "id": "Orang tua", "tr": "Anne baba", "en": "Parents",
+        "categories": ["Oud oils", "Dates", "Accessories"],
+    },
+    "family": {
+        "ar": "العائلة والأقارب", "id": "Keluarga & kerabat", "tr": "Aile ve akrabalar", "en": "Family & relatives",
+        "categories": ["Dates", "Gift sets", "Perfumes"],
     },
     "friends": {
         "ar": "الأصدقاء", "id": "Teman", "tr": "Arkadaşlar", "en": "Friends",
-        "categories": ["Gift sets", "Accessories", "Perfumes"],
+        "categories": ["Perfumes", "Accessories", "Gift sets"],
     },
-    "relatives": {
-        "ar": "الأقارب", "id": "Kerabat", "tr": "Akrabalar", "en": "Relatives",
-        "categories": ["Gift sets", "Dates", "Perfumes"],
+    "formal": {
+        "ar": "إهداء رسمي", "id": "Hadiah resmi", "tr": "Resmi hediye", "en": "Formal gift",
+        "categories": ["Gift sets", "Oud oils", "Accessories"],
     },
-    "ramadan": {
-        "ar": "رمضان", "id": "Ramadan", "tr": "Ramazan", "en": "Ramadan",
-        "categories": ["Dates", "Bakhoor", "Gift sets"],
-    },
-    "eid": {
-        "ar": "العيد", "id": "Idul Fitri", "tr": "Bayram", "en": "Eid",
-        "categories": ["Gift sets", "Perfumes", "Dates"],
-    },
-    "gift": {
-        "ar": "هدية عامة", "id": "Hadiah umum", "tr": "Genel hediye", "en": "General gift",
-        "categories": ["Gift sets", "Perfumes", "Accessories"],
+    "self": {
+        "ar": "لنفسي", "id": "Untuk diri sendiri", "tr": "Kendim için", "en": "For myself",
+        "categories": ["Perfumes", "Oud oils", "Accessories"],
     },
 }
+
+# ---------------------------------------------------------------------------
+# Elegant reason text (Modern Standard Arabic + translations). The reason
+# names the product, stays within budget, and mentions the country naturally
+# (ease of carrying / shipping).
+# ---------------------------------------------------------------------------
+REASON_OPENERS = {
+    "ar": {
+        "parents": "هدية تليق بمقام الوالدين",
+        "family": "هدية تجمع شمل العائلة والأقارب",
+        "friends": "اختيار أنيق يقدّره الأصدقاء",
+        "formal": "هدية رسمية تليق بمقام الإهداء",
+        "self": "خيار مميز تستحقه لنفسك",
+    },
+    "en": {
+        "parents": "A gift worthy of your parents",
+        "family": "A gift that brings the family together",
+        "friends": "An elegant pick friends will appreciate",
+        "formal": "A formal gift suited to the occasion",
+        "self": "A special treat for yourself",
+    },
+    "id": {
+        "parents": "Hadiah yang layak untuk orang tua Anda",
+        "family": "Hadiah yang mempererat keluarga",
+        "friends": "Pilihan elegan yang disukai teman",
+        "formal": "Hadiah resmi yang pantas",
+        "self": "Pilihan istimewa untuk diri sendiri",
+    },
+    "tr": {
+        "parents": "Anne babanıza yakışan bir hediye",
+        "family": "Aileyi bir araya getiren bir hediye",
+        "friends": "Arkadaşların beğeneceği zarif bir seçim",
+        "formal": "Resmi bir hediye",
+        "self": "Kendiniz için özel bir seçim",
+    },
+}
+
+OVER_BUDGET_MESSAGES = {
+    "ar": "ميزانيتك ({budget} ريالاً) أدنى من أقل سعر لدينا ({cheapest} ريالاً). أقرب ما لدينا:",
+    "en": "Your budget ({budget} SAR) is below our lowest price ({cheapest} SAR). The closest we have:",
+    "id": "Anggaran Anda ({budget} SAR) di bawah harga terendah kami ({cheapest} SAR). Yang paling mendekati:",
+    "tr": "Bütçeniz ({budget} SAR) en düşük fiyatımızın ({cheapest} SAR) altında. En yakın seçenek:",
+}
+
+
+def build_reason(lang, product, occasion_key, country, budget):
+    name = product["name_ar"] if lang == "ar" else product["name"]
+    price = product["price_sar"]
+    occ = OCCASIONS.get(occasion_key, OCCASIONS["self"])
+    opener = REASON_OPENERS.get(lang, REASON_OPENERS["en"]).get(occasion_key, "")
+    c = (country or "").strip()
+
+    if lang == "ar":
+        country_part = f"، وميسّر الحمل والشحن إلى {c}" if c else ""
+        return (f"{opener} — نرشّح لك {name} ({price:.0f} ريالاً)، "
+                f"ضمن ميزانيتك ({budget:.0f} ريالاً){country_part}.")
+    if lang == "en":
+        country_part = f", easy to carry and ship to {c}" if c else ""
+        return (f"{opener} — we suggest {name} ({price:.0f} SAR), "
+                f"within your {budget:.0f} SAR budget{country_part}.")
+    if lang == "id":
+        country_part = f", mudah dibawa dan dikirim ke {c}" if c else ""
+        return (f"{opener} — kami sarankan {name} ({price:.0f} SAR), "
+                f"sesuai anggaran Anda {budget:.0f} SAR{country_part}.")
+    country_part = f", {c} adresine taşıması ve gönderimi kolay" if c else ""
+    return (f"{opener} — {name} ({price:.0f} SAR) öneriyoruz, "
+            f"{budget:.0f} SAR bütçeniz dahilinde{country_part}.")
 
 CATEGORY_ORDER = ["Oud oils", "Bakhoor", "Perfumes", "Dates", "Gift sets", "Accessories"]
 
@@ -110,10 +174,10 @@ INAPPROPRIATE = [
 ]
 
 BLOCKED_MESSAGES = {
-    "ar": "أنا هنا لمساعدتك في اختيار هدية من متجر دار العود فقط. لا أستطيع تلبية هذا الطلب.",
-    "en": "I'm here to help you choose a gift from Dar Al-Oud's catalog only. I can't answer that request.",
-    "id": "Saya di sini untuk membantu memilih hadiah dari katalog Dar Al-Oud saja. Saya tidak bisa memenuhi permintaan itu.",
-    "tr": "Ben yalnızca Dar Al-Oud kataloğundan hediye seçmenize yardımcı olurum. Bu isteği karşılayamam.",
+    "ar": "أعتذر، لا أستطيع الإجابة عن هذا الطلب؛ فأنا هنا لمساعدتك في اختيار هدية من متجر دار العود فقط.",
+    "en": "I'm sorry, I can only help you choose a gift from Dar Al-Oud's catalog.",
+    "id": "Maaf, saya hanya dapat membantu memilih hadiah dari katalog Dar Al-Oud.",
+    "tr": "Üzgünüm, yalnızca Dar Al-Oud kataloğundan hediye seçmenize yardımcı olabilirim.",
 }
 
 
@@ -132,23 +196,53 @@ def guardrail_triggered(text):
 # ---------------------------------------------------------------------------
 # Recommendation engine (local mode) — locked to the catalog, no invention
 # ---------------------------------------------------------------------------
-def recommend_local(budget, occasion_key, lang):
-    occ = OCCASIONS.get(occasion_key, OCCASIONS["gift"])
+def recommend_local(budget, occasion_key, lang, country=""):
+    occ = OCCASIONS.get(occasion_key, OCCASIONS["self"])
     preferred = occ["categories"]
 
     def category_rank(cat):
         return preferred.index(cat) if cat in preferred else len(preferred)
 
     affordable = [p for p in CATALOG if p["price_sar"] <= budget]
-    if not affordable:
-        affordable = sorted(CATALOG, key=lambda p: p["price_sar"])[:4]
 
-    ranked = sorted(affordable, key=lambda p: (category_rank(p["category"]), -p["price_sar"]))
+    if not affordable:
+        # Budget is below the cheapest product: explain politely and offer the
+        # closest (cheapest) options instead of inventing anything.
+        nearest = sorted(CATALOG, key=lambda p: p["price_sar"])[:4]
+        cheapest = nearest[0]["price_sar"]
+        msg = OVER_BUDGET_MESSAGES.get(lang, OVER_BUDGET_MESSAGES["en"]).format(
+            budget=f"{budget:.0f}", cheapest=f"{cheapest:.0f}")
+        return {
+            "over_budget": True,
+            "message": msg,
+            "top": nearest[0],
+            "alternatives": nearest[1:4],
+            "reason": build_reason(lang, nearest[0], occasion_key, country, budget),
+            "occasion": occasion_key,
+            "occasion_label": occ.get(lang, occ["en"]),
+            "budget": budget,
+        }
+
+    # Best value = within the upper half of the budget (>= 50%) and matching
+    # the person's preferred categories. Avoid suggesting a trivial 45 SAR
+    # item when the budget allows a much better match in the 150–300 range.
+    threshold = budget * 0.5
+
+    def value_band(p):
+        return 0 if p["price_sar"] >= threshold else 1
+
+    ranked = sorted(
+        affordable,
+        key=lambda p: (category_rank(p["category"]), value_band(p), -p["price_sar"]),
+    )
+    top = ranked[0]
     return {
-        "top": ranked[0],
+        "over_budget": False,
+        "top": top,
         "alternatives": ranked[1:4],
+        "reason": build_reason(lang, top, occasion_key, country, budget),
         "occasion": occasion_key,
-        "occasion_label": occ[lang] if lang in occ else occ["en"],
+        "occasion_label": occ.get(lang, occ["en"]),
         "budget": budget,
     }
 
@@ -157,15 +251,19 @@ def recommend_bedrock(budget, country, occasion_key, lang):
     import boto3  # lazy import — local mode never needs it
 
     client = boto3.client("bedrock-runtime", region_name=BEDROCK_REGION)
-    occ = OCCASIONS.get(occasion_key, OCCASIONS["gift"])
+    occ = OCCASIONS.get(occasion_key, OCCASIONS["self"])
     system = (
-        "You are the gift assistant for the Dar Al-Oud store. Recommend gifts "
-        "ONLY from the provided catalog JSON. Never invent a product or price. "
-        'Reply with JSON: {"ids": [product ids]}. Choose items within the budget.'
+        "You are the gift advisor for the Dar Al-Oud store. Recommend gifts "
+        "ONLY from the provided catalog JSON. Never invent a product or a price. "
+        "Rules: (1) every suggested item MUST cost <= the customer's budget; "
+        "(2) prefer the best value close to the budget, not the cheapest item; "
+        "(3) prefer categories that suit the recipient; "
+        "(4) consider the country for ease of carrying/shipping. "
+        'Reply with JSON only: {"ids": [product ids], "reason": "one short sentence"}.'
     )
     catalog_json = json.dumps(CATALOG, ensure_ascii=False)
     messages = [{"role": "user", "content": [{"text": (
-        f"Budget SAR: {budget}, country: {country}, occasion: {occ['en']}, "
+        f"Budget SAR: {budget}, recipient: {occ['en']}, country: {country}, "
         f"language: {lang}. Catalog: {catalog_json}"
     )}]}]
     kwargs = dict(modelId=BEDROCK_MODEL_ID, messages=messages, system=[{"text": system}])
@@ -182,8 +280,11 @@ def recommend_bedrock(budget, country, occasion_key, lang):
     chosen = [CATALOG_BY_ID[i] for i in ids if CATALOG_BY_ID[i]["price_sar"] <= budget]
     if not chosen:
         chosen = [CATALOG_BY_ID[ids[0]]]
-    return {"top": chosen[0], "alternatives": chosen[1:4], "occasion": occasion_key,
-            "occasion_label": occ["en"], "budget": budget}
+    top = chosen[0]
+    return {"top": top, "alternatives": chosen[1:4], "occasion": occasion_key,
+            "occasion_label": occ["en"], "budget": budget,
+            "reason": build_reason(lang, top, occasion_key, country, budget),
+            "over_budget": False}
 
 
 # ---------------------------------------------------------------------------
@@ -379,17 +480,16 @@ def _recommend():
         budget = 300.0
     budget = max(1.0, min(budget, 100000.0))
 
-    occasion = occasion if occasion in OCCASIONS else "gift"
+    occasion = occasion if occasion in OCCASIONS else "self"
 
     if AI_MODE == "bedrock":
         try:
             rec = recommend_bedrock(budget, country, occasion, lang)
         except Exception:
-            rec = recommend_local(budget, occasion, lang)
+            rec = recommend_local(budget, occasion, lang, country)
     else:
-        rec = recommend_local(budget, occasion, lang)
+        rec = recommend_local(budget, occasion, lang, country)
 
-    rec["guardrail"] = bool(GUARDRAIL_ID) or AI_MODE == "local"
     rec["blocked"] = False
     return jsonify(rec)
 
@@ -409,7 +509,7 @@ def api_recommend():
 # Inject the widget script into every HTML response (mirrors the Nginx
 # sub_filter used in production — no store code is modified).
 # ---------------------------------------------------------------------------
-WIDGET_TAG = '<script src="/ai/widget.js?v=2"></script>'
+WIDGET_TAG = '<script src="/ai/widget.js?v=3"></script>'
 
 
 @app.after_request
