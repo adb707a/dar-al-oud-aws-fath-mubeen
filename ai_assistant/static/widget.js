@@ -34,7 +34,10 @@
       blocked: "أعتذر، لا أستطيع الإجابة عن هذا الطلب؛ فأنا هنا لمساعدتك في اختيار هدية من متجر دار العود فقط.",
       guardrail: "تم تفعيل الحماية",
       budgetPh: "مثال: 300", countryPh: "مثال: إندونيسيا", sar: "ر.س",
-      occasions: { parents: "الوالدان", family: "العائلة والأقارب", friends: "الأصدقاء", formal: "إهداء رسمي", self: "لنفسي" }
+      wrapLabel: "تغليف فاخر مع بطاقة إهداء مجانية (على حساب المتجر)",
+      addBundle: "أضف الباقة كاملة إلى السلة", bundleTotal: "المجموع الكلي",
+      addedBundle: "أُضيفت الباقة كاملة إلى السلة ✓",
+      occasions: { parents: "الوالدان", relatives: "الأقارب", friends: "الأصدقاء", formal: "إهداء رسمي", self: "لنفسي" }
     },
     en: {
       dir: "ltr", fab: "Choose your gift", title: "Gift Advisor",
@@ -45,7 +48,10 @@
       blocked: "I'm sorry, I can only help you choose a gift from Dar Al-Oud's catalog.",
       guardrail: "Guardrail Active",
       budgetPh: "e.g. 300", countryPh: "e.g. Indonesia", sar: "SAR",
-      occasions: { parents: "Parents", family: "Family & relatives", friends: "Friends", formal: "Formal gift", self: "For myself" }
+      wrapLabel: "Luxury gift wrap with a free greeting card (at the store's expense)",
+      addBundle: "Add the whole bundle to cart", bundleTotal: "Bundle total",
+      addedBundle: "Whole bundle added to cart ✓",
+      occasions: { parents: "Parents", relatives: "Relatives", friends: "Friends", formal: "Formal gift", self: "For myself" }
     },
     id: {
       dir: "ltr", fab: "Pilih hadiah Anda", title: "Penasihat Hadiah",
@@ -56,7 +62,10 @@
       blocked: "Maaf, saya hanya dapat membantu memilih hadiah dari katalog Dar Al-Oud.",
       guardrail: "Guardrail Aktif",
       budgetPh: "mis. 300", countryPh: "mis. Indonesia", sar: "SAR",
-      occasions: { parents: "Orang tua", family: "Keluarga & kerabat", friends: "Teman", formal: "Hadiah resmi", self: "Untuk diri sendiri" }
+      wrapLabel: "Bungkus mewah dengan kartu ucapan gratis (ditanggung toko)",
+      addBundle: "Tambah seluruh paket ke keranjang", bundleTotal: "Total paket",
+      addedBundle: "Seluruh paket ditambahkan ke keranjang ✓",
+      occasions: { parents: "Orang tua", relatives: "Kerabat", friends: "Teman", formal: "Hadiah resmi", self: "Untuk diri sendiri" }
     },
     tr: {
       dir: "ltr", fab: "Hediyenizi seçin", title: "Hediye Danışmanı",
@@ -67,7 +76,10 @@
       blocked: "Üzgünüm, yalnızca Dar Al-Oud kataloğundan hediye seçmenize yardımcı olabilirim.",
       guardrail: "Guardrail Aktif",
       budgetPh: "örn. 300", countryPh: "örn. Endonezya", sar: "SAR",
-      occasions: { parents: "Anne baba", family: "Aile ve akrabalar", friends: "Arkadaşlar", formal: "Resmi hediye", self: "Kendim için" }
+      wrapLabel: "Ücretsiz tebrik kartıyla lüks hediye paketi (mağaza karşılar)",
+      addBundle: "Tüm seti sepete ekle", bundleTotal: "Set toplamı",
+      addedBundle: "Tüm set sepete eklendi ✓",
+      occasions: { parents: "Anne baba", relatives: "Akrabalar", friends: "Arkadaşlar", formal: "Resmi hediye", self: "Kendim için" }
     }
   };
 
@@ -118,6 +130,9 @@
     ".form input, .form select { width: 100%; padding: 9px 11px; border: 1px solid #cbbba5; border-radius: 8px;",
     "  font-size: 15px; font-family: inherit; color: #2b1d14; background: #ffffff; }",
     ".form input:focus, .form select:focus { outline: 2px solid #b8892a; outline-offset: 0; }",
+    ".form label.wrap-row { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }",
+    ".form label.wrap-row input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: #b8892a; }",
+    ".form label.wrap-row span { line-height: 1.5; }",
     ".submit { background: #2b1d14; color: #ffffff; border: 2px solid #b8892a; border-radius: 8px;",
     "  padding: 11px 18px; font-size: 15px; font-family: inherit; font-weight: 700; cursor: pointer; }",
     ".submit:hover { background: #3a2a1c; }",
@@ -136,6 +151,16 @@
     ".add { background: #2b1d14; color: #ffffff; border: 0; border-radius: 8px;",
     "  padding: 7px 12px; font-size: 13px; font-family: inherit; cursor: pointer; font-weight: 700; }",
     ".add:hover { background: #3a2a1c; } .add:disabled { opacity: 0.6; cursor: default; }",
+    ".bundle-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px;",
+    "  background: #ffffff; border: 1px solid #d8cbb8; border-radius: 10px; padding: 10px 12px; }",
+    ".bundle-total { font-size: 13.5px; font-weight: 700; color: #b8892a; }",
+    ".add-bundle { background: #b8892a; color: #ffffff; border: 0; border-radius: 8px;",
+    "  padding: 8px 12px; font-size: 13px; font-family: inherit; cursor: pointer; font-weight: 700; }",
+    ".add-bundle:hover { background: #a07625; } .add-bundle:disabled { opacity: 0.6; cursor: default; }",
+    ".wrap-box { background: #fff4dc; border: 1px solid #f0d9a0; border-radius: 10px; padding: 10px 12px; margin-top: 4px; }",
+    ".wrap-title { font-size: 13px; font-weight: 700; color: #2b1d14; margin: 0 0 6px; }",
+    ".wrap-card { font-size: 14px; font-style: italic; color: #2b1d14; margin: 0 0 6px; line-height: 1.6; }",
+    ".wrap-note { font-size: 12px; color: #7a6a5d; margin: 0; }",
     ".badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;",
     "  background: #fff4dc; border: 1px solid #f0d9a0; color: #b8892a; }",
     ".blocked { background: #fff4dc; border: 1px solid #f0d9a0; border-radius: 8px; padding: 12px 14px; font-size: 13.5px; color: #2b1d14; }",
@@ -225,6 +250,7 @@
       '    <label>' + tt.occasion + ' <select id="dai-occasion">' + occOptions + "</select></label>" +
       '    <label>' + tt.country + ' <input type="text" id="dai-country" placeholder="' + tt.countryPh + '"></label>' +
       '    <label>' + tt.special + ' <input type="text" id="dai-query" placeholder="' + tt.specialPh + '"></label>' +
+      '    <label class="wrap-row"><input type="checkbox" id="dai-wrap"><span>' + tt.wrapLabel + "</span></label>" +
       '    <button type="submit" class="submit">' + tt.submit + "</button>" +
       "  </form>" +
       '  <div class="results" id="dai-results"></div>' +
@@ -260,7 +286,8 @@
       occasion: popup.querySelector("#dai-occasion").value,
       country: popup.querySelector("#dai-country").value,
       lang: LANG,
-      query: popup.querySelector("#dai-query").value
+      query: popup.querySelector("#dai-query").value,
+      wrap: popup.querySelector("#dai-wrap").checked
     };
 
     fetch(RECOMMEND_URL, {
@@ -316,8 +343,38 @@
       html += '<p class="reason">' + data.reason + "</p>";
     }
     results.innerHTML = html;
-    var list = [data.top].concat(data.alternatives || []);
-    list.forEach(function (p) { if (p) results.appendChild(productCard(p, tt)); });
+
+    if (data.mode === "bundle" && data.bundle && data.bundle.length) {
+      data.bundle.forEach(function (p) { results.appendChild(productCard(p, tt)); });
+      var bundleBar = el("div", "bundle-bar");
+      bundleBar.innerHTML =
+        '<span class="bundle-total">' + tt.bundleTotal + ": " + tt.sar + " " +
+        data.bundle_total.toFixed(2) + "</span>" +
+        '<button type="button" class="add-bundle">' + tt.addBundle + "</button>";
+      bundleBar.querySelector(".add-bundle").addEventListener("click", function () {
+        var btn = this;
+        btn.disabled = true;
+        btn.textContent = "…";
+        var ids = data.bundle.map(function (p) { return p.id; });
+        addBundleToCart(ids, function (ok) {
+          if (ok) { toast(tt.addedBundle); btn.textContent = "✓"; }
+          else { btn.textContent = tt.addBundle; btn.disabled = false; }
+        });
+      });
+      results.appendChild(bundleBar);
+    } else {
+      var list = [data.top].concat(data.alternatives || []);
+      list.forEach(function (p) { if (p) results.appendChild(productCard(p, tt)); });
+    }
+
+    if (data.wrap && data.gift_card) {
+      var wrapBox = el("div", "wrap-box");
+      wrapBox.innerHTML =
+        '<p class="wrap-title">🎁 ' + tt.wrapLabel + "</p>" +
+        '<p class="wrap-card" dir="auto">' + data.gift_card + "</p>" +
+        '<p class="wrap-note">' + data.wrap_note + "</p>";
+      results.appendChild(wrapBox);
+    }
   }
 
   /* --- add to the ORIGINAL store cart (same origin, same session) ---------- */
@@ -329,6 +386,22 @@
     })
       .then(function (r) { cb(r.ok || r.redirected); })
       .catch(function () { cb(false); });
+  }
+
+  /* --- add a whole bundle sequentially (preserves the session cookie) ------ */
+  function addBundleToCart(ids, cb) {
+    var i = 0;
+    function next() {
+      if (i >= ids.length) { cb(true); return; }
+      fetch(CART_ADD_URL + ids[i], {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "qty=1"
+      })
+        .then(function () { i++; next(); })
+        .catch(function () { cb(false); });
+    }
+    next();
   }
 
   window.__daiWidget = {

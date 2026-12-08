@@ -66,8 +66,8 @@ OCCASIONS = {
         "ar": "الوالدان", "id": "Orang tua", "tr": "Anne baba", "en": "Parents",
         "categories": ["Oud oils", "Dates", "Accessories"],
     },
-    "family": {
-        "ar": "العائلة والأقارب", "id": "Keluarga & kerabat", "tr": "Aile ve akrabalar", "en": "Family & relatives",
+    "relatives": {
+        "ar": "الأقارب", "id": "Kerabat", "tr": "Akrabalar", "en": "Relatives",
         "categories": ["Dates", "Gift sets", "Perfumes"],
     },
     "friends": {
@@ -92,28 +92,28 @@ OCCASIONS = {
 REASON_OPENERS = {
     "ar": {
         "parents": "هدية تليق بمقام الوالدين",
-        "family": "هدية تجمع شمل العائلة والأقارب",
+        "relatives": "هدية تليق بالأقارب وتقرّب القلوب",
         "friends": "اختيار أنيق يقدّره الأصدقاء",
         "formal": "هدية رسمية تليق بمقام الإهداء",
         "self": "خيار مميز تستحقه لنفسك",
     },
     "en": {
         "parents": "A gift worthy of your parents",
-        "family": "A gift that brings the family together",
+        "relatives": "A gift that honours your relatives",
         "friends": "An elegant pick friends will appreciate",
         "formal": "A formal gift suited to the occasion",
         "self": "A special treat for yourself",
     },
     "id": {
         "parents": "Hadiah yang layak untuk orang tua Anda",
-        "family": "Hadiah yang mempererat keluarga",
+        "relatives": "Hadiah yang pantas untuk kerabat",
         "friends": "Pilihan elegan yang disukai teman",
         "formal": "Hadiah resmi yang pantas",
         "self": "Pilihan istimewa untuk diri sendiri",
     },
     "tr": {
         "parents": "Anne babanıza yakışan bir hediye",
-        "family": "Aileyi bir araya getiren bir hediye",
+        "relatives": "Akrabalarınıza yakışan bir hediye",
         "friends": "Arkadaşların beğeneceği zarif bir seçim",
         "formal": "Resmi bir hediye",
         "self": "Kendiniz için özel bir seçim",
@@ -150,6 +150,131 @@ def build_reason(lang, product, occasion_key, country, budget):
     country_part = f", {c} adresine taşıması ve gönderimi kolay" if c else ""
     return (f"{opener} — {name} ({price:.0f} SAR) öneriyoruz, "
             f"{budget:.0f} SAR bütçeniz dahilinde{country_part}.")
+
+# ---------------------------------------------------------------------------
+# Free luxury gift wrap + greeting card (at the store's expense). The card
+# message is an elegant dedication generated per recipient and per language.
+# ---------------------------------------------------------------------------
+GIFT_CARD_MESSAGES = {
+    "ar": {
+        "parents": "إلى أعزّ الناس، بكلّ الحبّ والامتنان.",
+        "relatives": "إلى أقاربنا الأعزاء، بكلّ المودّة والتقدير.",
+        "friends": "إلى صديقٍ عزيز، بصدق المحبّة وصفاء الودّ.",
+        "formal": "مع أطيب التمنيّات وأصدق التحايا.",
+        "self": "إهداءٌ لنفسي، عن استحقاق.",
+    },
+    "en": {
+        "parents": "To my dearest, with all my love and gratitude.",
+        "relatives": "To our dear relatives, with warm affection.",
+        "friends": "To a dear friend, with heartfelt wishes.",
+        "formal": "With our best wishes and warmest regards.",
+        "self": "A gift to myself, well deserved.",
+    },
+    "id": {
+        "parents": "Untuk yang tersayang, dengan penuh cinta dan terima kasih.",
+        "relatives": "Untuk kerabat terkasih, dengan penuh kasih.",
+        "friends": "Untuk sahabat, dengan doa yang tulus.",
+        "formal": "Dengan salam hangat dan harapan terbaik.",
+        "self": "Hadiah untuk diri sendiri, pantas didapat.",
+    },
+    "tr": {
+        "parents": "En sevdiklerime, sevgi ve minnetle.",
+        "relatives": "Değerli akrabalarımıza, içten sevgilerle.",
+        "friends": "Sevgili bir dosta, en içten dileklerle.",
+        "formal": "En iyi dileklerimizle.",
+        "self": "Kendime bir hediye, hak edilmiş.",
+    },
+}
+
+WRAP_NOTES = {
+    "ar": "التغليف الفاخر وبطاقة الإهداء مجانيّان على حساب المتجر، دون أيّ تغيير في أسعار المنتجات.",
+    "en": "Luxury gift wrap and the greeting card are complimentary, at the store's expense — product prices are unchanged.",
+    "id": "Bungkus mewah dan kartu ucapan gratis, ditanggung toko — harga produk tidak berubah.",
+    "tr": "Lüks hediye paketi ve kart ücretsizdir, mağaza karşılar — ürün fiyatları değişmez.",
+}
+
+# Budgets at/above this value trigger a complete multi-item gift bundle.
+BUNDLE_THRESHOLD = 400.0
+BUNDLE_MIN = 2
+BUNDLE_MAX = 4
+
+
+def build_bundle(budget, occasion_key):
+    """Build a complete gift bundle of 2–4 distinct products that fit the
+    recipient and total close to (but never above) the budget."""
+    preferred = OCCASIONS.get(occasion_key, OCCASIONS["self"])["categories"]
+    candidates = [p for p in CATALOG if p["price_sar"] <= budget]
+
+    bundle, total = [], 0.0
+    used_ids, used_cats = set(), set()
+
+    # Pass 1: one premium item per preferred category (diversity + fit).
+    for cat in preferred:
+        options = sorted(
+            [p for p in candidates if p["category"] == cat and p["id"] not in used_ids],
+            key=lambda p: -p["price_sar"],
+        )
+        for p in options:
+            if len(bundle) >= BUNDLE_MAX:
+                break
+            if total + p["price_sar"] <= budget:
+                bundle.append(p)
+                total += p["price_sar"]
+                used_ids.add(p["id"])
+                used_cats.add(cat)
+                break
+
+    # Pass 2: fill the remaining budget with items from other categories.
+    fill = sorted(
+        [p for p in candidates if p["id"] not in used_ids and p["category"] not in used_cats],
+        key=lambda p: -p["price_sar"],
+    )
+    for p in fill:
+        if len(bundle) >= BUNDLE_MAX:
+            break
+        if total + p["price_sar"] <= budget:
+            bundle.append(p)
+            total += p["price_sar"]
+            used_ids.add(p["id"])
+
+    # Pass 3: if we still don't have enough items, relax the diversity rule.
+    if len(bundle) < BUNDLE_MIN:
+        extra = sorted(
+            [p for p in candidates if p["id"] not in used_ids],
+            key=lambda p: -p["price_sar"],
+        )
+        for p in extra:
+            if len(bundle) >= BUNDLE_MAX:
+                break
+            if total + p["price_sar"] <= budget:
+                bundle.append(p)
+                total += p["price_sar"]
+                used_ids.add(p["id"])
+
+    return bundle, total
+
+
+def build_bundle_reason(lang, bundle, total, occasion_key, country, budget):
+    n = len(bundle)
+    occ = OCCASIONS.get(occasion_key, OCCASIONS["self"])
+    occ_label = occ.get(lang, occ["en"])
+    c = (country or "").strip()
+
+    if lang == "ar":
+        country_part = f"، وميسّر الحمل والشحن إلى {c}" if c else ""
+        return (f"اخترنا لك طقم هدايا متكاملًا من {n} منتجات يناسب {occ_label} — "
+                f"بإجمالي {total:.0f} ريالاً ضمن ميزانيتك ({budget:.0f} ريالاً){country_part}.")
+    if lang == "en":
+        country_part = f", easy to carry and ship to {c}" if c else ""
+        return (f"We curated a complete {n}-piece gift set for {occ_label} — "
+                f"{total:.0f} SAR in total, within your {budget:.0f} SAR budget{country_part}.")
+    if lang == "id":
+        country_part = f", mudah dibawa dan dikirim ke {c}" if c else ""
+        return (f"Kami merangkai {n} produk hadiah lengkap untuk {occ_label} — "
+                f"total {total:.0f} SAR, sesuai anggaran Anda {budget:.0f} SAR{country_part}.")
+    country_part = f", {c} adresine taşıması ve gönderimi kolay" if c else ""
+    return (f"{occ_label} için {n} parçalık eksiksiz bir hediye seti seçtik — "
+            f"toplam {total:.0f} SAR, {budget:.0f} SAR bütçeniz dahilinde{country_part}.")
 
 CATEGORY_ORDER = ["Oud oils", "Bakhoor", "Perfumes", "Dates", "Gift sets", "Accessories"]
 
@@ -466,6 +591,7 @@ def _recommend():
     occasion = data.get("occasion")
     lang = data.get("lang", "ar")
     free_text = (data.get("query") or "").strip()
+    wrap = bool(data.get("wrap"))
 
     if lang not in BLOCKED_MESSAGES:
         lang = "ar"
@@ -482,6 +608,7 @@ def _recommend():
 
     occasion = occasion if occasion in OCCASIONS else "self"
 
+    # Single-product recommendation (local engine or Bedrock).
     if AI_MODE == "bedrock":
         try:
             rec = recommend_bedrock(budget, country, occasion, lang)
@@ -489,6 +616,31 @@ def _recommend():
             rec = recommend_local(budget, occasion, lang, country)
     else:
         rec = recommend_local(budget, occasion, lang, country)
+
+    # Large budgets get a complete multi-item gift bundle (2–4 products).
+    if not rec.get("over_budget") and budget >= BUNDLE_THRESHOLD:
+        bundle, total = build_bundle(budget, occasion)
+        if len(bundle) >= BUNDLE_MIN:
+            rec = {
+                "mode": "bundle",
+                "bundle": bundle,
+                "bundle_total": round(total, 2),
+                "reason": build_bundle_reason(lang, bundle, total, occasion, country, budget),
+                "occasion": occasion,
+                "occasion_label": OCCASIONS[occasion].get(lang, OCCASIONS[occasion]["en"]),
+                "budget": budget,
+            }
+        else:
+            rec["mode"] = "single"
+    else:
+        rec["mode"] = "single"
+
+    # Free luxury gift wrap + greeting card (prices are never changed).
+    rec["wrap"] = wrap
+    if wrap:
+        rec["gift_card"] = GIFT_CARD_MESSAGES.get(lang, GIFT_CARD_MESSAGES["en"]).get(
+            occasion, "")
+        rec["wrap_note"] = WRAP_NOTES.get(lang, WRAP_NOTES["en"])
 
     rec["blocked"] = False
     return jsonify(rec)
@@ -509,7 +661,7 @@ def api_recommend():
 # Inject the widget script into every HTML response (mirrors the Nginx
 # sub_filter used in production — no store code is modified).
 # ---------------------------------------------------------------------------
-WIDGET_TAG = '<script src="/ai/widget.js?v=3"></script>'
+WIDGET_TAG = '<script src="/ai/widget.js?v=4"></script>'
 
 
 @app.after_request
