@@ -28,8 +28,7 @@
     ar: {
       dir: "rtl", fab: "اختر هديتك", title: "مستشار الهدايا",
       budget: "الميزانية (ريال سعودي)", occasion: "لمن الهدية؟", country: "بلد الإهداء",
-      special: "تفضيلات إضافية (اختياري)", submit: "اقترح هدية",
-      specialPh: "مثال: عود هادئ، أو هدية مناسبة للسفر...",
+      submit: "اقترح هدية",
       resultTitle: "ترشيحنا لك", add: "أضف إلى السلة", added: "أُضيف إلى السلة بنجاح ✓",
       blocked: "أعتذر، لا أستطيع الإجابة عن هذا الطلب؛ فأنا هنا لمساعدتك في اختيار هدية من متجر دار العود فقط.",
       guardrail: "تم تفعيل الحماية",
@@ -42,8 +41,7 @@
     en: {
       dir: "ltr", fab: "Choose your gift", title: "Gift Advisor",
       budget: "Budget (SAR)", occasion: "Who is it for?", country: "Recipient's country",
-      special: "Additional preferences (optional)", submit: "Suggest a gift",
-      specialPh: "e.g. a soft oud, or a travel-friendly gift...",
+      submit: "Suggest a gift",
       resultTitle: "Our pick for you", add: "Add to cart", added: "Added to cart ✓",
       blocked: "I'm sorry, I can only help you choose a gift from Dar Al-Oud's catalog.",
       guardrail: "Guardrail Active",
@@ -56,8 +54,7 @@
     id: {
       dir: "ltr", fab: "Pilih hadiah Anda", title: "Penasihat Hadiah",
       budget: "Anggaran (SAR)", occasion: "Untuk siapa?", country: "Negara penerima",
-      special: "Preferensi tambahan (opsional)", submit: "Sarankan hadiah",
-      specialPh: "mis. oud yang lembut, atau hadiah yang mudah dibawa...",
+      submit: "Sarankan hadiah",
       resultTitle: "Pilihan kami untuk Anda", add: "Tambah ke keranjang", added: "Ditambahkan ke keranjang ✓",
       blocked: "Maaf, saya hanya dapat membantu memilih hadiah dari katalog Dar Al-Oud.",
       guardrail: "Guardrail Aktif",
@@ -70,8 +67,7 @@
     tr: {
       dir: "ltr", fab: "Hediyenizi seçin", title: "Hediye Danışmanı",
       budget: "Bütçe (SAR)", occasion: "Kimin için?", country: "Alıcının ülkesi",
-      special: "Ek tercihler (opsiyonel)", submit: "Hediye öner",
-      specialPh: "örn. yumuşak bir öd veya seyahate uygun bir hediye...",
+      submit: "Hediye öner",
       resultTitle: "Sizin için seçimimiz", add: "Sepete ekle", added: "Sepete eklendi ✓",
       blocked: "Üzgünüm, yalnızca Dar Al-Oud kataloğundan hediye seçmenize yardımcı olabilirim.",
       guardrail: "Guardrail Aktif",
@@ -249,7 +245,6 @@
       '    <label>' + tt.budget + ' <input type="number" id="dai-budget" min="1" placeholder="' + tt.budgetPh + '" required></label>' +
       '    <label>' + tt.occasion + ' <select id="dai-occasion">' + occOptions + "</select></label>" +
       '    <label>' + tt.country + ' <input type="text" id="dai-country" placeholder="' + tt.countryPh + '"></label>' +
-      '    <label>' + tt.special + ' <input type="text" id="dai-query" placeholder="' + tt.specialPh + '"></label>' +
       '    <label class="wrap-row"><input type="checkbox" id="dai-wrap"><span>' + tt.wrapLabel + "</span></label>" +
       '    <button type="submit" class="submit">' + tt.submit + "</button>" +
       "  </form>" +
@@ -286,7 +281,6 @@
       occasion: popup.querySelector("#dai-occasion").value,
       country: popup.querySelector("#dai-country").value,
       lang: LANG,
-      query: popup.querySelector("#dai-query").value,
       wrap: popup.querySelector("#dai-wrap").checked
     };
 

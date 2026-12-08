@@ -596,7 +596,11 @@ def _recommend():
     if lang not in BLOCKED_MESSAGES:
         lang = "ar"
 
-    if free_text and guardrail_triggered(free_text):
+    # Guardrails stay active in the background: they scan every free-text
+    # input (the API "query" field and the visible "country" field) so an
+    # out-of-scope request is politely refused even without a notes field.
+    guard_inputs = f"{free_text} {country}".strip()
+    if guard_inputs and guardrail_triggered(guard_inputs):
         return jsonify({"blocked": True, "guardrail": True,
                         "message": BLOCKED_MESSAGES[lang]})
 
@@ -661,7 +665,7 @@ def api_recommend():
 # Inject the widget script into every HTML response (mirrors the Nginx
 # sub_filter used in production — no store code is modified).
 # ---------------------------------------------------------------------------
-WIDGET_TAG = '<script src="/ai/widget.js?v=4"></script>'
+WIDGET_TAG = '<script src="/ai/widget.js?v=5"></script>'
 
 
 @app.after_request
