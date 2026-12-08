@@ -51,3 +51,9 @@ Desktop.ini
 .idea/
 .vscode/
 *.log
+
+# ---- Free-hosting demo (deployed only via the separate 'free-demo' branch) ---
+# Keep main clean: these files live at the ROOT of the free-demo branch
+# (for Render Blueprint) and stay untracked here so the local backup button works.
+free_store/
+
