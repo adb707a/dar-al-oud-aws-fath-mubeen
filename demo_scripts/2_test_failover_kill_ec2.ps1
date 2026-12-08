@@ -1,10 +1,10 @@
 # ============================================================================
-#  2_test_failover_kill_ec2.ps1  —  live failover demo
+#  2_test_failover_kill_ec2.ps1  -  live failover demo
 # ============================================================================
 #  Proves high availability in front of the jury:
 #    1. Starts a background loop that requests the store every second.
 #    2. Terminates ONE EC2 instance (or sets it to Standby / reboots it).
-#    3. Keeps reporting HTTP status every second — the store must keep
+#    3. Keeps reporting HTTP status every second - the store must keep
 #       returning 200 OK without any interruption.
 #
 #  Run AFTER deploy_all.ps1. Reads STORE_URL and STACK_NAME from config.env.

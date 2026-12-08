@@ -1,7 +1,7 @@
 # ============================================================================
-#  1_test_ramadan_load_10x.ps1  —  Ramadan peak 10× load simulation
+#  1_test_ramadan_load_10x.ps1  -  Ramadan peak 10x load simulation
 # ============================================================================
-#  Simulates a 10× Ramadan traffic spike against the deployed store using a
+#  Simulates a 10x Ramadan traffic spike against the deployed store using a
 #  small, dependency-free Python load generator. This shows request volume
 #  climbing and triggers the Auto Scaling Group (Min=2, Desired=2, Max=6).
 #
@@ -26,7 +26,7 @@ $storeUrl = $config["STORE_URL"]
 if (-not $storeUrl) { Write-Error "STORE_URL is not set in config.env." }
 
 Write-Host "Starting Ramadan 10x load test against $storeUrl" -ForegroundColor Cyan
-Write-Host "Concurrency: $Concurrency — Duration: $DurationSeconds s" -ForegroundColor Cyan
+Write-Host "Concurrency: $Concurrency - Duration: $DurationSeconds s" -ForegroundColor Cyan
 
 # Inline Python load generator (uses only the standard library).
 $py = @"

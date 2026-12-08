@@ -15,7 +15,7 @@ via environment variables only.
 
 Run modes (AI_MODE):
   local    (default) — rule-based engine locked to catalog_30.json.
-  bedrock  — calls Amazon Bedrock (Claude 3 Haiku / Nova Micro) via boto3 with
+  bedrock  — calls Amazon Bedrock (Amazon Nova) via boto3 with
              a real guardrailIdentifier/guardrailVersion.
 """
 
@@ -41,7 +41,7 @@ STORE_IMAGES = Path(os.environ.get("IMAGE_DIR", STORE_DIR / "images"))
 AI_MODE = os.environ.get("AI_MODE", "local").strip().lower()
 BEDROCK_REGION = os.environ.get("BedrockRegion", "us-east-1")
 BEDROCK_MODEL_ID = os.environ.get(
-    "BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1:0"
+    "BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0"
 )
 GUARDRAIL_ID = os.environ.get("GUARDRAIL_IDENTIFIER", "")
 GUARDRAIL_VERSION = os.environ.get("GUARDRAIL_VERSION", "")

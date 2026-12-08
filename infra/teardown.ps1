@@ -1,5 +1,5 @@
 # ============================================================================
-#  teardown.ps1  —  Dar Al-Oud: cleanly destroy all AWS resources
+#  teardown.ps1  -  Dar Al-Oud: cleanly destroy all AWS resources
 # ============================================================================
 #  Deletes the entire CloudFormation stack and any leftover S3 buckets with a
 #  single command. Run this after the demo or when the hackathon ends to
@@ -44,4 +44,4 @@ foreach ($b in $buckets) {
     aws s3 rb "s3://$b" --force --region $Region 2>$null
 }
 
-Write-Host "Teardown complete. Budget protected. ✓" -ForegroundColor Green
+Write-Host "Teardown complete. Budget protected. OK" -ForegroundColor Green

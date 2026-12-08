@@ -1,5 +1,5 @@
 # ============================================================================
-#  3_check_aws_cost.ps1  —  live AWS cost check (stay under $40)
+#  3_check_aws_cost.ps1  -  live AWS cost check (stay under $40)
 # ============================================================================
 #  Shows current AWS spend in real time so the team can confirm it stays
 #  safely under the hackathon's $40 limit. Uses AWS Cost Explorer (the CLI
@@ -33,8 +33,8 @@ if (-not $result) {
 $spend = [double]$result
 Write-Host ("Total this month:  ${0:N2} USD" -f $spend) -ForegroundColor White
 
-if ($spend -lt 10)     { Write-Host "Status: SAFE — well under the $40 limit. ✓" -ForegroundColor Green }
-elseif ($spend -lt 20) { Write-Host "Status: WATCH — approaching the $20 budget alert." -ForegroundColor Yellow }
-elseif ($spend -lt 30) { Write-Host "Status: CAUTION — past $20, below $30." -ForegroundColor Yellow }
-elseif ($spend -lt 40) { Write-Host "Status: HIGH — past $30. Consider running teardown.ps1 after the demo." -ForegroundColor Red }
-else                   { Write-Host "Status: OVER $40 — run infra/teardown.ps1 immediately!" -ForegroundColor Red }
+if ($spend -lt 10)     { Write-Host "Status: SAFE - well under the $40 limit. OK" -ForegroundColor Green }
+elseif ($spend -lt 20) { Write-Host "Status: WATCH - approaching the $20 budget alert." -ForegroundColor Yellow }
+elseif ($spend -lt 30) { Write-Host "Status: CAUTION - past $20, below $30." -ForegroundColor Yellow }
+elseif ($spend -lt 40) { Write-Host "Status: HIGH - past $30. Consider running teardown.ps1 after the demo." -ForegroundColor Red }
+else                   { Write-Host "Status: OVER $40 - run infra/teardown.ps1 immediately!" -ForegroundColor Red }

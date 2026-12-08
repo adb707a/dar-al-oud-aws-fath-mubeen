@@ -88,24 +88,24 @@
     "* { box-sizing: border-box; }",
     "button { font-family: inherit; }",
     ".fab {",
-    "  position: fixed; bottom: 20px; left: 20px; z-index: 2147483647;",
+    "  position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); left: 20px; z-index: 2147483647;",
     "  display: inline-flex; align-items: center; gap: 10px;",
     "  background: #2b1d14; border: 2px solid #b8892a; border-radius: 999px;",
     "  padding: 12px 20px; cursor: pointer;",
     "  font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;",
     "  font-size: 15px; font-weight: 700; color: #ffffff; opacity: 1;",
-    "  box-shadow: 0 8px 24px rgba(0,0,0,0.3); pointer-events: auto;",
+    "  box-shadow: 0 8px 24px rgba(0,0,0,0.3); pointer-events: auto; transform: translateZ(0);",
     "  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;",
     "}",
     ".fab:hover { border-color: #e2b95c; background: #3a2a1c; box-shadow: 0 8px 30px rgba(0,0,0,0.42); }",
     ".fab-icon { width: 22px; height: 22px; color: #b8892a; flex: 0 0 auto; }",
     ".fab-icon svg { display: block; width: 100%; height: 100%; }",
     ".popup {",
-    "  position: fixed; bottom: 84px; left: 20px; z-index: 2147483647;",
+    "  position: fixed; bottom: calc(80px + env(safe-area-inset-bottom)); left: 20px; z-index: 2147483647;",
     "  width: 370px; max-width: calc(100vw - 24px); max-height: 80vh;",
     "  display: flex; flex-direction: column;",
     "  background: #fbf8f3; border: 1px solid #d8cbb8; border-radius: 14px;",
-    "  box-shadow: 0 16px 40px rgba(0,0,0,0.28); overflow: hidden;",
+    "  box-shadow: 0 16px 40px rgba(0,0,0,0.28); overflow: hidden; transform: translateZ(0); overscroll-behavior: contain;",
     "  font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;",
     "  color: #2b1d14; pointer-events: auto;",
     "}",
@@ -116,7 +116,7 @@
     ".head-icon svg { display: block; width: 100%; height: 100%; }",
     ".close { background: none; border: 0; color: #ffffff; cursor: pointer; font-size: 24px; line-height: 1; padding: 0 4px; }",
     ".close:hover { color: #b8892a; }",
-    ".body { padding: 14px; overflow-y: auto; flex: 1 1 auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }",
+    ".body { padding: 14px; overflow-y: auto; flex: 1 1 auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; overscroll-behavior: contain; }",
     ".langs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }",
     ".langs button { background: #ffffff; color: #2b1d14; border: 1px solid #cbbba5; border-radius: 999px;",
     "  padding: 5px 11px; font-size: 12.5px; cursor: pointer; }",
@@ -261,8 +261,27 @@
     popup.querySelector("#dai-form").addEventListener("submit", onRecommend);
   }
 
-  function openPopup() { buildPopup(); popup.style.display = "flex"; }
-  function closePopup() { popup.style.display = "none"; }
+  // Smoothly lock the background page scroll while the advisor is open, without
+  // the "frozen"/jumpy feel of `overflow: hidden`. We keep the current scroll
+  // position (position:fixed + top:-scrollY) and restore it on close, so the
+  // page never jumps or gets stuck. The popup itself stays scrollable via its
+  // own .body (overflow-y:auto + overscroll-behavior:contain).
+  var _scrollY = 0;
+  function openPopup() {
+    buildPopup();
+    popup.style.display = "flex";
+    _scrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    document.body.style.position = "fixed";
+    document.body.style.top = "-" + _scrollY + "px";
+    document.body.style.width = "100%";
+  }
+  function closePopup() {
+    popup.style.display = "none";
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.width = "";
+    window.scrollTo(0, _scrollY);
+  }
 
   fab.addEventListener("click", function () {
     if (popup.style.display === "none") openPopup();
