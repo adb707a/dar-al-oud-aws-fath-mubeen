@@ -261,26 +261,15 @@
     popup.querySelector("#dai-form").addEventListener("submit", onRecommend);
   }
 
-  // Smoothly lock the background page scroll while the advisor is open, without
-  // the "frozen"/jumpy feel of `overflow: hidden`. We keep the current scroll
-  // position (position:fixed + top:-scrollY) and restore it on close, so the
-  // page never jumps or gets stuck. The popup itself stays scrollable via its
-  // own .body (overflow-y:auto + overscroll-behavior:contain).
-  var _scrollY = 0;
+  // No background scroll lock at all: the store page stays fully scrollable
+  // while the advisor is open. Only the popup itself scrolls (its .body has
+  // overflow-y:auto), and iOS safe-area/translateZ positioning is preserved.
   function openPopup() {
     buildPopup();
     popup.style.display = "flex";
-    _scrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
-    document.body.style.position = "fixed";
-    document.body.style.top = "-" + _scrollY + "px";
-    document.body.style.width = "100%";
   }
   function closePopup() {
     popup.style.display = "none";
-    document.body.style.position = "";
-    document.body.style.top = "";
-    document.body.style.width = "";
-    window.scrollTo(0, _scrollY);
   }
 
   fab.addEventListener("click", function () {
