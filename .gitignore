@@ -57,3 +57,6 @@ Desktop.ini
 # (for Render Blueprint) and stay untracked here so the local backup button works.
 free_store/
 
+# ---- Load-test tool local state ---------------------------------------------
+load_test_tool/settings.json
+

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>دار العود — اختبار الأداء</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark">دار العود</span>
+      <span class="sep">—</span>
+      <span class="subtitle">اختبار الأداء</span>
+    </div>
+    <button id="settingsBtn" class="icon-btn" title="الإعدادات">⚙️</button>
+  </header>
+
+  <main>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-mode="1">اختبار الثبات (AWS)</button>
+      <button class="tab" data-mode="2">اختبار الذروة والتوسّع (AWS)</button>
+      <button class="tab" data-mode="3">قبل الترحيل (خادم واحد)</button>
+    </nav>
+
+    <section class="controls card">
+      <div class="slider-block">
+        <div class="slider-head">
+          <span class="label">عدد الطلبات</span>
+          <span class="value" id="totalVal">600</span>
+        </div>
+        <input type="range" id="totalSlider" dir="ltr" min="100" max="1000" value="600">
+      </div>
+
+      <div class="slider-block">
+        <div class="slider-head">
+          <span class="label">المدة (ثانية)</span>
+          <span class="value" id="durVal">20</span>
+        </div>
+        <input type="range" id="durSlider" dir="ltr" min="15" max="40" value="20">
+      </div>
+
+      <div class="rate-row">
+        <span class="rate-badge" id="rateBadge">30 طلب/ثانية</span>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button id="startBtn" class="btn primary">بدء الاختبار</button>
+      <button id="stopBtn" class="btn danger" disabled>إيقاف</button>
+      <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+    </section>
+    <div id="status" class="status hidden"></div>
+
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-label">نسبة النجاح</div><div class="kpi-value" id="kpiRate">—</div></div>
+      <div class="kpi"><div class="kpi-label">الناجحة / الإجمالي</div><div class="kpi-value" id="kpiOk">—</div></div>
+      <div class="kpi"><div class="kpi-label">متوسط الزمن</div><div class="kpi-value" id="kpiAvg">—</div></div>
+      <div class="kpi"><div class="kpi-label">المعدل الفعلي</div><div class="kpi-value" id="kpiRps">—</div></div>
+      <div class="kpi"><div class="kpi-label">الفاشلة / المتأخرة</div><div class="kpi-value" id="kpiFail">—</div></div>
+      <div class="kpi"><div class="kpi-label">أعلى زمن</div><div class="kpi-value" id="kpiMax">—</div></div>
+    </section>
+
+    <section class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>الثانية</th>
+            <th>الطلبات</th>
+            <th>متوسط الاستجابة (ms)</th>
+            <th>النجاح</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty">لم يبدأ الاختبار بعد</div>
+    </section>
+  </main>
+
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>روابط الأوضاع</h3>
+      <label>الوضع 1 (AWS)<input id="url1" type="text" dir="ltr"></label>
+      <label>الوضع 2 (AWS)<input id="url2" type="text" dir="ltr"></label>
+      <label>الوضع 3 — رابط مخصّص (اختياري)
+        <input id="url3" type="text" dir="ltr" placeholder="اتركه فارغاً للتشغيل التلقائي">
+      </label>
+      <div class="modal-actions">
+        <button id="saveSettings" class="btn primary">حفظ</button>
+        <button id="closeSettings" class="btn ghost">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
