@@ -48,27 +48,14 @@ body {
   pointer-events: none;
   z-index: 0;
 }
-.brand, .icon-btn { position: relative; z-index: 1; }
-.brand { display: flex; align-items: baseline; gap: 10px; }
-.mark {
-  font-size: 20px;
+.brand {
+  position: relative;
+  z-index: 1;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.2px;
   color: var(--ink);
 }
-.sep { color: var(--accent); font-size: 18px; }
-.subtitle { font-size: 14px; color: var(--muted); }
-.icon-btn {
-  width: 38px; height: 38px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  border-radius: 10px;
-  font-size: 18px;
-  cursor: pointer;
-  color: var(--muted);
-  transition: all .15s;
-}
-.icon-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 main { max-width: 920px; margin: 0 auto; padding: 22px 26px 40px; }
 
@@ -222,8 +209,6 @@ input[type="range"]:disabled { opacity: .5; cursor: not-allowed; }
 .btn.primary:disabled { background: #D9C6B6; cursor: not-allowed; }
 .btn.danger { background: #fff; color: var(--red); border: 1.5px solid var(--red); }
 .btn.danger:disabled { color: #D1C4BB; border-color: #E5DDD5; cursor: not-allowed; }
-.btn.ghost { background: transparent; color: var(--muted); }
-.btn.ghost:hover { color: var(--ink); }
 
 .progress {
   flex: 1;
@@ -290,43 +275,3 @@ td.err { color: var(--red); font-weight: 600; }
   padding: 26px 0;
   font-size: 14px;
 }
-
-/* ---------- النافذة المنبثقة ---------- */
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(44, 30, 22, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-.modal.hidden { display: none; }
-.modal-card {
-  background: var(--card);
-  border-radius: var(--radius);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-  padding: 22px 24px;
-  width: 420px;
-  max-width: 92vw;
-}
-.modal-card h3 { font-size: 16px; margin-bottom: 16px; }
-.modal-card label {
-  display: block;
-  font-size: 13px;
-  color: var(--muted);
-  margin-bottom: 12px;
-}
-.modal-card input {
-  display: block;
-  width: 100%;
-  margin-top: 5px;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: inherit;
-  color: var(--ink);
-}
-.modal-card input:focus { outline: none; border-color: var(--accent); }
-.modal-actions { display: flex; justify-content: flex-start; gap: 10px; margin-top: 16px; }

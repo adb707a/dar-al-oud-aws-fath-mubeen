@@ -8,12 +8,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <span class="mark">دار العود</span>
-      <span class="sep">—</span>
-      <span class="subtitle">اختبار الأداء</span>
-    </div>
-    <button id="settingsBtn" class="icon-btn" title="الإعدادات">⚙️</button>
+    <div class="brand">اختبار أداء دار العود</div>
   </header>
 
   <main>
@@ -90,17 +85,7 @@
     </section>
   </main>
 
-  <div id="settingsModal" class="modal hidden">
-    <div class="modal-card">
-      <h3>روابط الأوضاع</h3>
-      <label>اختبار الثبات (AWS)<input id="url1" type="text" dir="ltr"></label>
-      <label>اختبار الذروة والتوسّع (AWS)<input id="url2" type="text" dir="ltr"></label>
-      <div class="modal-actions">
-        <button id="saveSettings" class="btn primary">حفظ</button>
-        <button id="closeSettings" class="btn ghost">إلغاء</button>
-      </div>
-    </div>
-  </div>
+  <div id="status" class="status hidden"></div>
 
   <script src="/app.js"></script>
 </body>

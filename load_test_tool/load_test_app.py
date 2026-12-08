@@ -5,10 +5,12 @@
 HTML5/CSS3/JS حادة ونظيفة على منفذ عشوائي في 127.0.0.1، ويفتحها في وضع
 تطبيق مستقل عبر Microsoft Edge أو Chrome (بلا شريط عنوان ولا تبويبات).
 
-عند إغلاق النافذة (أو انقطاع نبض القلب heartbeat) يتوقف البرنامج تلقائياً
-دون ترك أي عمليات معلّقة.
+آلية الإيقاف التلقائي (متينة):
+  - لا يُغلق الخادم أبداً قبل استقبال أول طلب من الواجهة.
+  - المتصفح يرسل نبضة قلب كل ثانيتين؛ يُغلق الخادم فقط بعد 15 ثانية كاملة
+    بدون أي نبضة (أي عند إغلاق النافذة فعلياً، وليس عند تحديث الصفحة).
 
-قفل الأمان: تُرفض برمجياً أي روابط تحتوي على /ai أو /recommend أو bedrock،
+قفل الأمان: تُرفض برمجياً أي روابط تحتوي على /ai أو /recommend أو /bedrock،
 بصمت ودون أي تحذير في الواجهة.
 """
 
@@ -29,11 +31,10 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
-SETTINGS_FILE = BASE_DIR / "settings.json"
 
 AWS_URL = "https://dvx00jqo594ek.cloudfront.net/"
 FORBIDDEN = ("/ai", "recommend", "bedrock")
-HEARTBEAT_TIMEOUT = 15  # ثانية
+HEARTBEAT_TIMEOUT = 15  # ثانية بدون نبضة قبل الإيقاف
 
 # (إجمالي: min, max, موصى به)، (مدة: min, max, موصى به)
 MODES = {
@@ -168,35 +169,20 @@ def run_engine(stats, url, total, duration, cache_bust, stop_event):
 class State:
     def __init__(self):
         self._lock = threading.Lock()
-        self.settings = {"1": AWS_URL, "2": AWS_URL}
         self.running = False
         self.mode = None
         self.stats = None
         self.stop_event = threading.Event()
         self.engine_thread = None
-        self.last_heartbeat = time.time()
+        self.first_seen = None      # أول طلب من الواجهة
+        self.last_heartbeat = None  # آخر نبضة قلب مستلمة
         self.status = "جاهز"
-        self._load_settings()
 
-    # ----- الإعدادات -----
-    def _load_settings(self):
-        try:
-            if SETTINGS_FILE.exists():
-                data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-                for k in ("1", "2"):
-                    if k in data and isinstance(data[k], str):
-                        self.settings[k] = data[k]
-        except Exception:
-            pass
+    def touch(self):
+        """يُستدعى عند كل طلب؛ يبدأ عدّ المهلة بعد أول طلب فقط."""
+        if self.first_seen is None:
+            self.first_seen = time.time()
 
-    def _save_settings(self):
-        try:
-            SETTINGS_FILE.write_text(json.dumps(self.settings, ensure_ascii=False),
-                                     encoding="utf-8")
-        except Exception:
-            pass
-
-    # ----- الواجهة العامة -----
     def public_state(self):
         with self._lock:
             return {
@@ -206,7 +192,6 @@ class State:
                 "snapshot": self.stats.snapshot() if self.stats else None,
             }
 
-    # ----- التشغيل -----
     def start(self, data):
         mode = int(data.get("mode", 1))
         total = int(data.get("total", 0))
@@ -220,8 +205,7 @@ class State:
         # إيقاف أي اختبار سابق
         self.stop()
 
-        # حلّ الرابط
-        url = self.settings.get(str(mode), "").strip() or AWS_URL
+        url = AWS_URL
         if not self._safe(url):
             return {"ok": False, "error": "تعذّر بدء الاختبار (الرابط غير صالح)"}
 
@@ -266,18 +250,30 @@ SHUTDOWN_EVENT = threading.Event()
 # ---------------------------------------------------------------------------
 # خادم HTTP
 # ---------------------------------------------------------------------------
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "DarAlOud/1.0"
 
     def log_message(self, *a):
         pass
 
+    def _common_headers(self, extra_len):
+        for k, v in CORS_HEADERS.items():
+            self.send_header(k, v)
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Content-Length", str(extra_len))
+
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self._common_headers(len(body))
         self.end_headers()
         self.wfile.write(body)
 
@@ -289,12 +285,19 @@ class Handler(BaseHTTPRequestHandler):
         data = p.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self._common_headers(len(data))
         self.end_headers()
         self.wfile.write(data)
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        for k, v in CORS_HEADERS.items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
+        STATE.touch()
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
             self._file("index.html", "text/html; charset=utf-8")
@@ -304,15 +307,15 @@ class Handler(BaseHTTPRequestHandler):
             self._file("app.js", "application/javascript; charset=utf-8")
         elif path == "/api/state":
             self._json(STATE.public_state())
-        elif path == "/api/settings":
-            self._json(STATE.settings)
         elif path == "/api/heartbeat":
             STATE.last_heartbeat = time.time()
+            STATE.touch()
             self._json({"ok": True})
         else:
             self.send_error(404)
 
     def do_POST(self):
+        STATE.touch()
         length = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(length) if length else b""
         try:
@@ -325,12 +328,6 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/stop":
             STATE.stop()
             self._json({"ok": True})
-        elif path == "/api/settings":
-            for k in ("1", "2"):
-                if k in data and isinstance(data[k], str):
-                    STATE.settings[k] = data[k].strip()
-            STATE._save_settings()
-            self._json(STATE.settings)
         elif path == "/api/shutdown":
             SHUTDOWN_EVENT.set()
             self._json({"ok": True})
@@ -373,6 +370,7 @@ def _browsers():
 
 
 def launch_browser(url):
+    """يفتح الواجهة في وضع تطبيق مستقل؛ لا ينتظر انتهاء العملية إطلاقاً."""
     for exe in _browsers():
         try:
             subprocess.Popen([exe, f"--app={url}", "--window-size=1120,760"],
@@ -406,9 +404,12 @@ def main():
 
     try:
         if launched:
+            # الإيقاف فقط بعد أول طلب + غياب نبضة 15 ثانية كاملة.
             while not SHUTDOWN_EVENT.is_set():
                 time.sleep(2)
-                if time.time() - STATE.last_heartbeat > HEARTBEAT_TIMEOUT:
+                if (STATE.first_seen is not None
+                        and STATE.last_heartbeat is not None
+                        and time.time() - STATE.last_heartbeat > HEARTBEAT_TIMEOUT):
                     break
         else:
             print(f"افتح المتصفح على: {url}")

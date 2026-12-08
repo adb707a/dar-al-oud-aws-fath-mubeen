@@ -219,42 +219,12 @@
   pollTimer = setInterval(pollNow, 600);
 
   // ------------------------------------------------------------------
-  // الإعدادات
-  // ------------------------------------------------------------------
-  async function openSettings() {
-    const r = await fetch("/api/settings");
-    const s = await r.json();
-    $("url1").value = s["1"] || "";
-    $("url2").value = s["2"] || "";
-    $("settingsModal").classList.remove("hidden");
-  }
-  $("settingsBtn").addEventListener("click", openSettings);
-  $("closeSettings").addEventListener("click", () => $("settingsModal").classList.add("hidden"));
-  $("saveSettings").addEventListener("click", async () => {
-    await fetch("/api/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        "1": $("url1").value.trim(),
-        "2": $("url2").value.trim(),
-      }),
-    });
-    $("settingsModal").classList.add("hidden");
-  });
-  $("settingsModal").addEventListener("click", (e) => {
-    if (e.target === $("settingsModal")) $("settingsModal").classList.add("hidden");
-  });
-
-  // ------------------------------------------------------------------
-  // نبض القلب + الإيقاف عند الإغلاق
+  // نبض القلب (كل ثانيتين) — الخادم يُغلق فقط بعد 15 ثانية كاملة بدون نبضة
+  // (أي عند إغلاق النافذة فعلياً، وليس عند تحديث الصفحة)
   // ------------------------------------------------------------------
   setInterval(() => {
     try { fetch("/api/heartbeat"); } catch (e) { /* تجاهل */ }
-  }, 3000);
-
-  window.addEventListener("beforeunload", () => {
-    try { navigator.sendBeacon("/api/shutdown"); } catch (e) { /* تجاهل */ }
-  });
+  }, 2000);
 
   // تهيئة
   applyMode(1);
