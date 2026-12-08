@@ -2,10 +2,10 @@
 (function () {
   "use strict";
 
+  // [الأدنى، الموصى به، الأعلى]
   const MODES = {
-    1: { total: [100, 1000, 600], dur: [15, 40, 20], rate: [10, 35] },
-    2: { total: [1500, 10000, 4500], dur: [45, 180, 90], rate: [45, 85] },
-    3: { total: [20, 80, 50], dur: [1, 5, 3], rate: null },
+    1: { total: [100, 600, 1000], dur: [15, 25, 45] },
+    2: { total: [1500, 5000, 10000], dur: [45, 90, 180] },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -14,6 +14,8 @@
   const totalVal = $("totalVal");
   const durVal = $("durVal");
   const rateBadge = $("rateBadge");
+  const totalMin = $("totalMin"), totalMax = $("totalMax"), totalRec = $("totalRec");
+  const durMin = $("durMin"), durMax = $("durMax"), durRec = $("durRec");
 
   let currentMode = 1;
   let running = false;
@@ -22,77 +24,50 @@
   // ------------------------------------------------------------------
   // أدوات
   // ------------------------------------------------------------------
-  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
-
   function fmtRate(r) {
     const x = Math.round(r * 10) / 10;
     return Number.isInteger(x) ? String(x) : x.toFixed(1);
   }
-
-  function rateTone(rate, cfg) {
-    if (!cfg.rate) return "";
-    const [rmin, rmax] = cfg.rate;
-    const f = (rate - rmin) / (rmax - rmin);
-    if (f < 0.5) return "low";
-    if (f < 0.85) return "mid";
-    return "high";
+  function pctOf(arr, rec) {
+    return ((rec - arr[0]) / (arr[2] - arr[0])) * 100;
   }
 
   // ------------------------------------------------------------------
-  // ربط الشريطين (حدود ديناميكية تمنع الأرقام المتناقضة)
+  // الشريطان منفصلان تماماً — نحسب المعدل فقط
   // ------------------------------------------------------------------
-  function sync(changed) {
-    const cfg = MODES[currentMode];
-    let T = clamp(+totalSlider.value, cfg.total[0], cfg.total[1]);
-    let D = clamp(+durSlider.value, cfg.dur[0], cfg.dur[1]);
-
-    if (cfg.rate) {
-      const [rmin, rmax] = cfg.rate;
-      if (changed === "total") {
-        const dmin = Math.max(cfg.dur[0], Math.ceil(T / rmax));
-        const dmax = Math.min(cfg.dur[1], Math.floor(T / rmin));
-        durSlider.min = dmin;
-        durSlider.max = dmax;
-        D = clamp(D, dmin, dmax);
-      } else {
-        const tmin = Math.max(cfg.total[0], Math.ceil(D * rmin));
-        const tmax = Math.min(cfg.total[1], Math.floor(D * rmax));
-        totalSlider.min = tmin;
-        totalSlider.max = tmax;
-        T = clamp(T, tmin, tmax);
-      }
-    } else {
-      totalSlider.min = cfg.total[0];
-      totalSlider.max = cfg.total[1];
-      durSlider.min = cfg.dur[0];
-      durSlider.max = cfg.dur[1];
-    }
-
-    totalSlider.value = T;
-    durSlider.value = D;
+  function updateRate() {
+    const T = +totalSlider.value, D = +durSlider.value;
     totalVal.textContent = T;
     durVal.textContent = D;
-
-    const rate = T / D;
-    rateBadge.textContent = fmtRate(rate) + " طلب/ثانية";
-    rateBadge.className = "rate-badge" + (rateTone(rate, cfg) ? " " + rateTone(rate, cfg) : "");
+    rateBadge.textContent = fmtRate(T / D) + " طلب/ثانية";
   }
 
-  function resetMode(mode) {
-    const cfg = MODES[mode];
-    totalSlider.min = cfg.total[0];
-    totalSlider.max = cfg.total[1];
-    durSlider.min = cfg.dur[0];
-    durSlider.max = cfg.dur[1];
-    totalSlider.value = cfg.total[2];
-    durSlider.value = cfg.dur[2];
-    // تعيين كلا الشريطين ثم مزامنة كاملة
-    sync("total");
-    sync("duration");
+  function updateMarkers() {
+    const c = MODES[currentMode];
+    totalMin.textContent = "الأدنى " + c.total[0];
+    totalMax.textContent = "الأعلى " + c.total[2];
+    totalRec.textContent = "الموصى به " + c.total[1];
+    totalRec.style.right = pctOf(c.total, c.total[1]) + "%";
+    durMin.textContent = "الأدنى " + c.dur[0];
+    durMax.textContent = "الأعلى " + c.dur[2];
+    durRec.textContent = "الموصى به " + c.dur[1];
+    durRec.style.right = pctOf(c.dur, c.dur[1]) + "%";
   }
 
-  totalSlider.addEventListener("input", () => sync("total"));
-  durSlider.addEventListener("input", () => sync("duration"));
+  function applyMode(mode) {
+    const c = MODES[mode];
+    totalSlider.min = c.total[0];
+    totalSlider.max = c.total[2];
+    durSlider.min = c.dur[0];
+    durSlider.max = c.dur[2];
+    totalSlider.value = c.total[1];
+    durSlider.value = c.dur[1];
+    updateMarkers();
+    updateRate();
+  }
+
+  totalSlider.addEventListener("input", updateRate);
+  durSlider.addEventListener("input", updateRate);
 
   // ------------------------------------------------------------------
   // التبويبات
@@ -103,8 +78,12 @@
       document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       currentMode = +btn.dataset.mode;
-      resetMode(currentMode);
+      applyMode(currentMode);
     });
+  });
+
+  $("recBtn").addEventListener("click", () => {
+    if (!running) applyMode(currentMode);
   });
 
   // ------------------------------------------------------------------
@@ -149,9 +128,6 @@
     await fetch("/api/stop", { method: "POST" });
   });
 
-  // ------------------------------------------------------------------
-  // شريط الحالة (عبر شريط التقدم)
-  // ------------------------------------------------------------------
   function showStatus(msg) {
     const el = $("status");
     if (msg) {
@@ -211,14 +187,11 @@
         const [cnt, ms, okn] = ps[sec];
         const avg = cnt ? Math.round(ms / cnt) : 0;
         const tr = document.createElement("tr");
-        const tds = [sec + 1, cnt, avg, okn];
-        const tdsHTML = tds.map((v, i) => {
-          if (i === 3) {
-            return '<td class="' + (okn === cnt ? "suc" : "err") + '">' + okn + "</td>";
-          }
-          return "<td>" + v + "</td>";
-        }).join("");
-        tr.innerHTML = tdsHTML;
+        tr.innerHTML =
+          "<td>" + (sec + 1) + "</td>" +
+          "<td>" + cnt + "</td>" +
+          "<td>" + avg + "</td>" +
+          '<td class="' + (okn === cnt ? "suc" : "err") + '">' + okn + "</td>";
         rows.appendChild(tr);
       });
     } else {
@@ -237,7 +210,6 @@
       if (st.running) {
         setRunning(true);
       } else if (running) {
-        // اكتمل الاختبار
         setRunning(false);
         showStatus(null);
       }
@@ -254,7 +226,6 @@
     const s = await r.json();
     $("url1").value = s["1"] || "";
     $("url2").value = s["2"] || "";
-    $("url3").value = s["3"] || "";
     $("settingsModal").classList.remove("hidden");
   }
   $("settingsBtn").addEventListener("click", openSettings);
@@ -266,7 +237,6 @@
       body: JSON.stringify({
         "1": $("url1").value.trim(),
         "2": $("url2").value.trim(),
-        "3": $("url3").value.trim(),
       }),
     });
     $("settingsModal").classList.add("hidden");
@@ -287,6 +257,6 @@
   });
 
   // تهيئة
-  resetMode(1);
+  applyMode(1);
   pollNow();
 })();

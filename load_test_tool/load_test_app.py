@@ -18,7 +18,6 @@ import random
 import shutil
 import socket
 import subprocess
-import sys
 import threading
 import time
 import urllib.error
@@ -30,18 +29,16 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
-FREE_STORE_DIR = BASE_DIR.parent / "free_store"
 SETTINGS_FILE = BASE_DIR / "settings.json"
 
 AWS_URL = "https://dvx00jqo594ek.cloudfront.net/"
 FORBIDDEN = ("/ai", "recommend", "bedrock")
 HEARTBEAT_TIMEOUT = 15  # ثانية
 
-# (إجمالي: min, max, افتراضي)، (مدة: min, max, افتراضي)، (معدل: min, max أو None)
+# (إجمالي: min, max, موصى به)، (مدة: min, max, موصى به)
 MODES = {
-    1: dict(total=(100, 1000, 600), duration=(15, 40, 20), rate=(10, 35), cache_bust=True),
-    2: dict(total=(1500, 10000, 4500), duration=(45, 180, 90), rate=(45, 85), cache_bust=True),
-    3: dict(total=(20, 80, 50), duration=(1, 5, 3), rate=None, cache_bust=False),
+    1: dict(total=(100, 1000, 600), duration=(15, 45, 25), cache_bust=True),
+    2: dict(total=(1500, 10000, 5000), duration=(45, 180, 90), cache_bust=True),
 }
 
 
@@ -171,14 +168,12 @@ def run_engine(stats, url, total, duration, cache_bust, stop_event):
 class State:
     def __init__(self):
         self._lock = threading.Lock()
-        self.settings = {"1": AWS_URL, "2": AWS_URL, "3": ""}
+        self.settings = {"1": AWS_URL, "2": AWS_URL}
         self.running = False
         self.mode = None
         self.stats = None
         self.stop_event = threading.Event()
         self.engine_thread = None
-        self.local_proc = None
-        self.local_port = None
         self.last_heartbeat = time.time()
         self.status = "جاهز"
         self._load_settings()
@@ -188,7 +183,7 @@ class State:
         try:
             if SETTINGS_FILE.exists():
                 data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-                for k in ("1", "2", "3"):
+                for k in ("1", "2"):
                     if k in data and isinstance(data[k], str):
                         self.settings[k] = data[k]
         except Exception:
@@ -221,24 +216,12 @@ class State:
         cfg = MODES[mode]
         total = max(cfg["total"][0], min(cfg["total"][1], total))
         duration = max(cfg["duration"][0], min(cfg["duration"][1], duration))
-        if cfg["rate"]:
-            rmin, rmax = cfg["rate"]
-            rate = total / duration
-            if rate > rmax:
-                duration = min(cfg["duration"][1], max(cfg["duration"][0],
-                                                       (total + rmax - 1) // rmax))
-            elif rate < rmin:
-                duration = min(cfg["duration"][1], max(cfg["duration"][0],
-                                                       total // rmin))
 
         # إيقاف أي اختبار سابق
         self.stop()
 
         # حلّ الرابط
-        try:
-            url = self._resolve_url(mode)
-        except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+        url = self.settings.get(str(mode), "").strip() or AWS_URL
         if not self._safe(url):
             return {"ok": False, "error": "تعذّر بدء الاختبار (الرابط غير صالح)"}
 
@@ -274,44 +257,6 @@ class State:
     def _safe(self, url):
         low = (url or "").lower()
         return not any(w in low for w in FORBIDDEN)
-
-    def _resolve_url(self, mode):
-        if mode == 3:
-            custom = self.settings.get("3", "").strip()
-            if custom:
-                return custom
-            return self._ensure_local_store()
-        url = self.settings.get(str(mode), "").strip() or AWS_URL
-        return url
-
-    def _ensure_local_store(self):
-        if self.local_proc and self.local_proc.poll() is None:
-            return f"http://127.0.0.1:{self.local_port}/"
-        run_local = FREE_STORE_DIR / "run_local.py"
-        if not run_local.exists():
-            raise RuntimeError("تعذّر العثور على خادم المتجر المحلي")
-        port = find_free_port()
-        python_exe = sys.executable.replace("pythonw", "python")
-        env = os.environ.copy()
-        env["PORT"] = str(port)
-        env["PARENT_PID"] = str(os.getpid())
-        self.local_proc = subprocess.Popen(
-            [python_exe, str(run_local)],
-            env=env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        self.local_port = port
-        url = f"http://127.0.0.1:{port}/health"
-        for _ in range(40):
-            if self.local_proc.poll() is not None:
-                raise RuntimeError("تعذّر تشغيل خادم المتجر المحلي")
-            try:
-                with urllib.request.urlopen(url, timeout=1.5) as r:
-                    if r.status == 200:
-                        return f"http://127.0.0.1:{port}/"
-            except Exception:
-                time.sleep(0.5)
-        raise RuntimeError("انتهت مهلة تشغيل الخادم المحلي")
 
 
 STATE = State()
@@ -381,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
             STATE.stop()
             self._json({"ok": True})
         elif path == "/api/settings":
-            for k in ("1", "2", "3"):
+            for k in ("1", "2"):
                 if k in data and isinstance(data[k], str):
                     STATE.settings[k] = data[k].strip()
             STATE._save_settings()
@@ -444,12 +389,6 @@ def launch_browser(url):
 
 
 def cleanup(server):
-    # إيقاف خادم المتجر المحلي إن كان يعمل
-    if STATE.local_proc and STATE.local_proc.poll() is None:
-        try:
-            STATE.local_proc.terminate()
-        except Exception:
-            pass
     STATE.stop_event.set()
     try:
         server.shutdown()
